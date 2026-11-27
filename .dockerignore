@@ -4,6 +4,9 @@ node_modules
 client/dist
 server/database.sqlite
 *.sqlite
+!server/initial-data/
+!server/initial-data/**
+!server/initial-data/*.sqlite
 .git
 .gitignore
 .env
@@ -11,3 +14,4 @@ server/database.sqlite
 Dockerfile
 .dockerignore
 README.md
+cloudflared

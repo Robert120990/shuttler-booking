@@ -6,15 +6,21 @@ dist-ssr/
 .env.*
 !.env.example
 
-# Datos locales de la base de datos SQLite (no debe subirse)
+# Datos locales de la base de datos SQLite (no debe subirse la copia de trabajo)
 *.sqlite
 *.sqlite3
 server/database.sqlite
+docker-data/
+data/
+
+# Plantilla de base de datos base con datos pre-cargados (se incluye para inicializar el contenedor VPS)
+!server/initial-data/
+!server/initial-data/**
+!server/initial-data/*.sqlite
 
 # Archivos subidos / generados en runtime (se persisten en el volumen)
 uploads/
 storage/
-data/
 server/public/uploads/
 
 # Artefactos de pruebas / herramientas
@@ -24,3 +30,6 @@ server/public/uploads/
 # System files
 .DS_Store
 Thumbs.db
+
+# Cloudflare Tunnel credentials
+cloudflared/

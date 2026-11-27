@@ -8,7 +8,8 @@ import { ShuttleCardSkeleton } from '../ui/Skeleton';
 import { citiesApi, shuttlesApi } from '../../api/endpoints';
 import { getImageUrl } from '../../api/client';
 import { SEO } from '../seo/SEO';
-import { useLanguageStore } from '../../i18n';
+import { SITE_URL } from '../seo/schema';
+import { useLanguageStore, localizeText, localizePath } from '../../i18n';
 import {
   translateRouteName,
   translateAvailability,
@@ -26,7 +27,7 @@ const ShuttleCard = ({ shuttle }: ShuttleCardProps) => {
   const { language } = useLanguageStore();
 
   return (
-    <Link to={`/shuttles/${shuttle.slug}`} className="block group">
+    <Link to={localizePath(`/shuttles/${shuttle.slug}`, language)} className="block group">
       <Card className="overflow-hidden card-hover-fx border border-slate-200/80 group-hover:border-emerald-400/60 shadow-sm h-full">
         <div className="relative h-40 bg-slate-100 shimmer-container">
           <img 
@@ -148,7 +149,7 @@ export const CityPage = () => {
         <div className="text-center">
           <h1 className="text-2xl font-bold text-slate-900">{t('city.notFound')}</h1>
           <p className="text-slate-500 mt-2">{t('city.notFoundDesc')}</p>
-          <Link to="/" className="text-emerald-600 hover:underline mt-4 inline-block">
+          <Link to={localizePath('/', language)} className="text-emerald-600 hover:underline mt-4 inline-block">
             {t('city.backToHome')}
           </Link>
         </div>
@@ -163,8 +164,19 @@ export const CityPage = () => {
   return (
     <div className="bg-slate-50">
       <SEO
-        title={language === 'es' ? `Shuttles y Transporte hacia ${city.name}` : `Shuttles to and from ${city.name}`}
-        description={localizedCityDesc || `Reserva shuttles y traslados hacia o desde ${city.name}, ${localizedCountryName}. Precios accesibles, horarios y confirmación en línea.`}
+        title={localizeText(language, {
+          es: `Shuttles y Transporte hacia ${city.name}`,
+          en: `Shuttles to and from ${city.name}`,
+          fr: `Navettes et transferts vers ${city.name}`,
+        })}
+        description={
+          localizedCityDesc ||
+          localizeText(language, {
+            es: `Reserva shuttles y traslados hacia o desde ${city.name}, ${localizedCountryName}. Precios accesibles, horarios y confirmación en línea.`,
+            en: `Book shuttles and transfers to or from ${city.name}, ${localizedCountryName}. Affordable rates, schedules, and instant online confirmation.`,
+            fr: `Réservez des navettes et transferts vers ou depuis ${city.name}, ${localizedCountryName}. Tarifs abordables, horaires et confirmation en ligne.`,
+          })
+        }
         path={`/cities/${city.slug}`}
         image={getImageUrl(city.image_url)}
         jsonLd={[
@@ -172,9 +184,14 @@ export const CityPage = () => {
             '@context': 'https://schema.org',
             '@type': 'BreadcrumbList',
             itemListElement: [
-              { '@type': 'ListItem', position: 1, name: t('nav.home'), item: '/' },
-              { '@type': 'ListItem', position: 2, name: localizedCountryName, item: `/countries/${(city as any).country_slug || ''}` },
-              { '@type': 'ListItem', position: 3, name: city.name, item: `/cities/${city.slug}` },
+              { '@type': 'ListItem', position: 1, name: t('nav.home'), item: `${SITE_URL}${localizePath('/', language)}` },
+              {
+                '@type': 'ListItem',
+                position: 2,
+                name: localizedCountryName,
+                item: `${SITE_URL}${localizePath(`/countries/${(city as any).country_slug || ''}`, language)}`,
+              },
+              { '@type': 'ListItem', position: 3, name: city.name, item: `${SITE_URL}${localizePath(`/cities/${city.slug}`, language)}` },
             ],
           },
         ]}
@@ -186,24 +203,24 @@ export const CityPage = () => {
               if (window.history.length > 2) {
                 navigate(-1);
               } else {
-                navigate('/');
+                navigate(localizePath('/', language));
               }
             }}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-emerald-600 bg-slate-100 hover:bg-slate-200/80 transition-colors py-1.5 px-3 rounded-lg cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>{language === 'es' ? 'Volver' : 'Back'}</span>
+            <span>{localizeText(language, { es: 'Volver', en: 'Back', fr: 'Retour' })}</span>
           </button>
 
           <nav className="flex items-center gap-2 text-xs text-slate-500 overflow-x-auto whitespace-nowrap pl-4">
-            <Link to="/" className="hover:text-emerald-600 flex items-center gap-1">
+            <Link to={localizePath('/', language)} className="hover:text-emerald-600 flex items-center gap-1">
               <Home className="w-3.5 h-3.5" />
               <span>{t('nav.home')}</span>
             </Link>
             <span>/</span>
             {(city as any).country_slug ? (
               <>
-                <Link to={`/countries/${(city as any).country_slug}`} className="hover:text-emerald-600">
+                <Link to={localizePath(`/countries/${(city as any).country_slug}`, language)} className="hover:text-emerald-600">
                   {localizedCountryName}
                 </Link>
                 <span>/</span>
@@ -213,6 +230,28 @@ export const CityPage = () => {
           </nav>
         </div>
       </div>
+
+      {(city.is_available === 0 || city.is_available === false || (city as any).is_available === '0') && (
+        <div className="bg-amber-50 border-b border-amber-200 py-3 px-4">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-amber-900 text-xs sm:text-sm font-medium">
+            <span>
+              ⚠️{' '}
+              {localizeText(language, {
+                es: 'Las rutas regulares hacia o desde esta ciudad están temporalmente pausadas.',
+                en: 'Regular routes to/from this city are currently paused.',
+                fr: 'Les liaisons régulières depuis ou vers cette ville sont temporairement suspendues.',
+              })}
+            </span>
+            <Link to={localizePath('/', language)} className="text-emerald-700 hover:text-emerald-800 font-bold underline whitespace-nowrap">
+              {localizeText(language, {
+                es: 'Explorar destinos activos →',
+                en: 'Explore active destinations →',
+                fr: 'Explorer les destinations actives →',
+              })}
+            </Link>
+          </div>
+        </div>
+      )}
 
       <section className="relative h-64 md:h-80">
         <img

@@ -16,6 +16,7 @@ export const citiesApi = {
   getBySlug: (slug: string) => api.get<City>(`/cities/${slug}`),
   create: (data: Partial<City>) => api.post<City>('/cities', data),
   update: (id: string, data: Partial<City>) => api.put<City>(`/cities/${id}`, data),
+  toggleAvailability: (id: string) => api.patch<City>(`/cities/${id}/toggle-availability`),
   delete: (id: string) => api.delete(`/cities/${id}`),
 };
 
@@ -34,6 +35,7 @@ export const shuttlesApi = {
   getFeatured: () => api.get<Shuttle[]>('/shuttles/featured'),
   create: (data: Partial<Shuttle> & { regenerate_image?: boolean }) => api.post<Shuttle>('/shuttles', data),
   update: (id: string, data: Partial<Shuttle> & { regenerate_image?: boolean }) => api.put<Shuttle>(`/shuttles/${id}`, data),
+  toggleAvailability: (id: string) => api.patch<Shuttle>(`/shuttles/${id}/toggle-availability`),
   delete: (id: string) => api.delete(`/shuttles/${id}`),
   generateFusion: (data: { origin_city_id: string; destination_city_id: string; shuttle_id?: string }) =>
     api.post<{ success: boolean; image_url: string; shuttle?: Shuttle }>('/shuttles/generate-fusion', data),

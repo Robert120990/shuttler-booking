@@ -2,10 +2,13 @@ import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { sendBookingNotification, sendBookingStatusNotification } from '../utils/mailer.js';
+import { requireAdmin } from '../middleware/auth.js';
+import { bookingLimiter } from '../middleware/rateLimiter.js';
+import { isValidEmail, isValidPhone, stripHtml } from '../middleware/sanitizer.js';
 
 const router = express.Router();
 
-router.get('/', async (req, res) => {
+router.get('/', requireAdmin, async (req, res) => {
   try {
     const bookings = await prepare(`
       SELECT b.*, s.name as shuttle_name, u.name as user_name, u.email as user_email
@@ -22,7 +25,7 @@ router.get('/', async (req, res) => {
 });
 
 // GET /api/bookings/manifest?date=YYYY-MM-DD[&shuttle_id=...]
-router.get('/manifest', async (req, res) => {
+router.get('/manifest', requireAdmin, async (req, res) => {
   try {
     const today = new Date().toISOString().split('T')[0];
     const targetDate = req.query.date || today;
@@ -129,7 +132,7 @@ router.get('/:id', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', bookingLimiter, async (req, res) => {
   try {
     const {
       user_id,
@@ -167,8 +170,28 @@ router.post('/', async (req, res) => {
     }
 
     if (!shuttle_id || !date || !pickup_location || !dropoff_location) {
-      return res.status(400).json({ error: 'Missing required booking fields (shuttle_id, date, pickup_location, dropoff_location)' });
+      return res.status(400).json({ error: 'Faltan campos obligatorios para la reserva (shuttle_id, fecha, punto de recogida, punto de llegada).' });
     }
+
+    // Input sanitization and validations
+    const cleanPassengerName = typeof passenger_name === 'string' ? stripHtml(passenger_name).slice(0, 100) : '';
+    const cleanPassengerEmail = typeof passenger_email === 'string' ? passenger_email.trim().toLowerCase() : '';
+    const cleanPassengerPhone = typeof passenger_phone === 'string' ? stripHtml(passenger_phone).slice(0, 40) : '';
+    const cleanPickup = typeof pickup_location === 'string' ? stripHtml(pickup_location).slice(0, 255) : '';
+    const cleanDropoff = typeof dropoff_location === 'string' ? stripHtml(dropoff_location).slice(0, 255) : '';
+    const cleanPickupPerson = typeof pickup_person_name === 'string' ? stripHtml(pickup_person_name).slice(0, 100) : '';
+
+    if (cleanPassengerEmail && !isValidEmail(cleanPassengerEmail)) {
+      return res.status(400).json({ error: 'El correo electrónico proporcionado no tiene un formato válido.' });
+    }
+
+    if (cleanPassengerPhone && !isValidPhone(cleanPassengerPhone)) {
+      return res.status(400).json({ error: 'El número de teléfono proporcionado no es válido.' });
+    }
+
+    const resolvedSeats = Math.max(1, Math.min(20, parseInt(seats, 10) || 1));
+    const resolvedLuggage = Math.max(0, Math.min(10, parseInt(extra_luggage, 10) || 0));
+    const resolvedPrice = Math.max(0, parseFloat(total_price) || 0);
 
     // Verify shuttle exists to avoid foreign key errors
     const shuttle = await prepare('SELECT * FROM shuttles WHERE id = ?').get(shuttle_id);
@@ -208,17 +231,17 @@ router.post('/', async (req, res) => {
         resolvedUserId,
         shuttle_id,
         date,
-        pickup_location,
-        dropoff_location,
-        passenger_name || null,
-        passenger_email || null,
-        passenger_phone || null,
-        seats || 1,
-        extra_luggage || 0,
-        total_price || 0,
+        cleanPickup,
+        cleanDropoff,
+        cleanPassengerName || null,
+        cleanPassengerEmail || null,
+        cleanPassengerPhone || null,
+        resolvedSeats,
+        resolvedLuggage,
+        resolvedPrice,
         resolvedStatus,
         resolvedPaymentStatus,
-        (pickup_person_name && pickup_person_name.trim()) || (passenger_name && passenger_name.trim()) || null,
+        (cleanPickupPerson && cleanPickupPerson.trim()) || (cleanPassengerName && cleanPassengerName.trim()) || null,
         resolvedPaymentMethod,
         payment_id || null,
         payment_details || null,
@@ -253,7 +276,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.patch('/:id/status', async (req, res) => {
+router.patch('/:id/status', requireAdmin, async (req, res) => {
   try {
     const { status } = req.body;
     const oldBooking = await prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
@@ -279,7 +302,7 @@ router.patch('/:id/status', async (req, res) => {
 });
 
 // POST /api/bookings/:id/notify - Manually resend notification email to customer
-router.post('/:id/notify', async (req, res) => {
+router.post('/:id/notify', requireAdmin, async (req, res) => {
   try {
     const booking = await prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
     if (!booking) {
@@ -295,7 +318,7 @@ router.post('/:id/notify', async (req, res) => {
   }
 });
 
-router.patch('/:id/payment', async (req, res) => {
+router.patch('/:id/payment', requireAdmin, async (req, res) => {
   try {
     const { payment_status } = req.body;
     const oldBooking = await prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
@@ -322,7 +345,7 @@ router.patch('/:id/payment', async (req, res) => {
 });
 
 // PATCH /api/bookings/:id/boarding - Update passenger boarding status
-router.patch('/:id/boarding', async (req, res) => {
+router.patch('/:id/boarding', requireAdmin, async (req, res) => {
   try {
     const { boarding_status } = req.body;
     if (!['pending', 'boarded', 'no_show'].includes(boarding_status)) {

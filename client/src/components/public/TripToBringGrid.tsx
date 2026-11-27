@@ -3,6 +3,7 @@ import {
   matchToBringItem,
   renderToBringIcon,
 } from '../../constants/tripItemsToBring';
+import { localizeText } from '../../i18n';
 import { CheckCircle2 } from 'lucide-react';
 
 interface TripToBringGridProps {
@@ -34,8 +35,19 @@ export const TripToBringGrid: React.FC<TripToBringGridProps> = ({
           const matched = matchToBringItem(item);
 
           if (matched) {
-            const title = language === 'es' ? matched.name : matched.nameEn;
-            const subtitle = language === 'es' ? matched.subtitle : matched.subtitleEn;
+            const title = localizeText(language, {
+              es: matched.name,
+              en: matched.nameEn,
+              fr: matched.nameFr,
+            });
+            const subtitle =
+              matched.subtitle || matched.subtitleEn || matched.subtitleFr
+                ? localizeText(language, {
+                    es: matched.subtitle || '',
+                    en: matched.subtitleEn || '',
+                    fr: matched.subtitleFr || '',
+                  })
+                : undefined;
 
             return (
               <div key={index} className="flex items-start gap-3 py-1">

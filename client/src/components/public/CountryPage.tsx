@@ -8,13 +8,15 @@ import { ShuttleCardSkeleton } from '../ui/Skeleton';
 import { countriesApi } from '../../api/endpoints';
 import { getImageUrl } from '../../api/client';
 import { SEO } from '../seo/SEO';
-import { useLanguageStore } from '../../i18n';
+import { SITE_URL } from '../seo/schema';
+import { useLanguageStore, localizeText, localizePath } from '../../i18n';
 import {
   translateRouteName,
   translateAvailability,
   translateCountryName,
   translateCountryDescription,
   translateCityDescription,
+  isCountryUnavailable,
 } from '../../utils/shuttleTranslator';
 import type { Country, Shuttle } from '../../types';
 
@@ -27,7 +29,7 @@ const ShuttleCard = ({ shuttle }: ShuttleCardProps) => {
   const { language } = useLanguageStore();
 
   return (
-    <Link to={`/shuttles/${shuttle.slug}`} className="block h-full group">
+    <Link to={localizePath(`/shuttles/${shuttle.slug}`, language)} className="block h-full group">
       <Card className="overflow-hidden card-hover-fx h-full flex flex-col border border-slate-200/80 group-hover:border-emerald-400/60 shadow-sm">
         <div className="relative h-44 overflow-hidden bg-slate-100 shimmer-container">
           <img 
@@ -159,7 +161,50 @@ export const CountryPage = () => {
         <div className="text-center px-4">
           <h1 className="text-2xl font-bold text-slate-900">{t('country.notFound')}</h1>
           <p className="text-slate-500 mt-2">{t('country.notFoundDesc')}</p>
-          <Link to="/" className="text-emerald-600 hover:underline mt-4 inline-block font-medium">
+          <Link to={localizePath('/', language)} className="text-emerald-600 hover:underline mt-4 inline-block font-medium">
+            {t('country.backToHome')}
+          </Link>
+        </div>
+      </div>
+    );
+  }
+
+  if (isCountryUnavailable(country.description, country.is_available, country.name)) {
+    return (
+      <div className="min-h-[60vh] flex items-center justify-center bg-slate-50 px-4">
+        <SEO
+          title={translateCountryName(country.name, language)}
+          description={localizeText(language, {
+            es: 'Actualmente este país no se encuentra disponible para reservas.',
+            en: 'This country is currently unavailable for bookings.',
+            fr: "Ce pays n'est actuellement pas disponible pour les réservations.",
+          })}
+          path={`/countries/${country.slug}`}
+          noindex
+        />
+        <div className="text-center max-w-md bg-white p-8 rounded-2xl shadow-sm border border-slate-200">
+          <div className="w-12 h-12 bg-amber-100 text-amber-600 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Compass className="w-6 h-6" />
+          </div>
+          <h1 className="text-2xl font-bold text-slate-900 mb-2">
+            {localizeText(language, {
+              es: 'Destino no disponible',
+              en: 'Destination unavailable',
+              fr: 'Destination indisponible',
+            })}
+          </h1>
+          <p className="text-slate-600 mb-6">
+            {localizeText(language, {
+              es: 'Actualmente este país no se encuentra disponible para reservas. Explora nuestros otros destinos en Centroamérica.',
+              en: 'This country is currently unavailable for bookings. Explore our other destinations across Central America.',
+              fr: "Ce pays n'est actuellement pas disponible pour les réservations. Découvrez nos autres destinations en Amérique centrale.",
+            })}
+          </p>
+          <Link
+            to={localizePath('/', language)}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-medium transition-colors shadow-sm"
+          >
+            <Home className="w-4 h-4" />
             {t('country.backToHome')}
           </Link>
         </div>
@@ -175,8 +220,8 @@ export const CountryPage = () => {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: t('nav.home'), item: 'https://trailexplorer.com/' },
-      { '@type': 'ListItem', position: 2, name: localizedCountryName, item: `https://trailexplorer.com/countries/${country.slug}` },
+      { '@type': 'ListItem', position: 1, name: t('nav.home'), item: `${SITE_URL}${localizePath('/', language)}` },
+      { '@type': 'ListItem', position: 2, name: localizedCountryName, item: `${SITE_URL}${localizePath(`/countries/${country.slug}`, language)}` },
     ],
   };
 
@@ -186,13 +231,17 @@ export const CountryPage = () => {
     name: `${city.name}, ${localizedCountryName}`,
     description: translateCityDescription(city.description, language),
     image: getImageUrl((city as any).image_url),
-    url: `https://trailexplorer.com/cities/${city.slug}`,
+    url: `${SITE_URL}${localizePath(`/cities/${city.slug}`, language)}`,
   }));
 
   return (
     <div className="bg-slate-50 min-h-screen pb-16">
       <SEO
-        title={language === 'es' ? `Shuttles y Rutas en ${localizedCountryName}` : `Shuttles & Transfers in ${localizedCountryName}`}
+        title={localizeText(language, {
+          es: `Shuttles y Rutas en ${localizedCountryName}`,
+          en: `Shuttles & Transfers in ${localizedCountryName}`,
+          fr: `Navettes et transferts : ${localizedCountryName}`,
+        })}
         description={localizedCountryDesc}
         path={`/countries/${country.slug}`}
         image={getImageUrl(country.image_url)}
@@ -213,11 +262,11 @@ export const CountryPage = () => {
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-emerald-600 bg-slate-100 hover:bg-slate-200/80 transition-colors py-1.5 px-3 rounded-lg cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>{language === 'es' ? 'Volver' : 'Back'}</span>
+            <span>{localizeText(language, { es: 'Volver', en: 'Back', fr: 'Retour' })}</span>
           </button>
 
           <nav className="flex items-center gap-2 text-xs text-slate-500 overflow-x-auto whitespace-nowrap pl-4">
-            <Link to="/" className="hover:text-emerald-600 flex items-center gap-1">
+            <Link to={localizePath('/', language)} className="hover:text-emerald-600 flex items-center gap-1">
               <Home className="w-3.5 h-3.5" />
               <span>{t('nav.home')}</span>
             </Link>
@@ -380,7 +429,7 @@ export const CountryPage = () => {
             {cities.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {cities.map((city: any) => (
-                  <Link key={city.slug} to={`/cities/${city.slug}`} className="block group">
+                  <Link key={city.slug} to={localizePath(`/cities/${city.slug}`, language)} className="block group">
                     <Card className="overflow-hidden hover:shadow-lg transition-all duration-300 h-full border border-slate-200/80 hover:border-emerald-500/50">
                       <div className="relative h-44 overflow-hidden bg-slate-100">
                         <img

@@ -2,25 +2,16 @@ import { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { MapPin, Mail, Phone, ShieldCheck, Wallet, Lock } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { useLanguageStore } from '../../i18n';
+import { useLanguageStore, localizeText, localizePath } from '../../i18n';
 import { useContactStore } from '../../stores/contactStore';
 import { translateCountryName } from '../../utils/shuttleTranslator';
 import { GooglePreferredBadge } from '../common/GooglePreferredBadge';
-
-const COUNTRIES = [
-  { name: 'México', slug: 'mexico' },
-  { name: 'Belice', slug: 'belize' },
-  { name: 'Guatemala', slug: 'guatemala' },
-  { name: 'El Salvador', slug: 'el-salvador' },
-  { name: 'Honduras', slug: 'honduras' },
-  { name: 'Nicaragua', slug: 'nicaragua' },
-  { name: 'Costa Rica', slug: 'costa-rica' },
-  { name: 'Panamá', slug: 'panama' },
-];
+import { useCountryStore } from '../../stores/countryStore';
 
 export const Footer = () => {
   const { t } = useTranslation();
   const { language } = useLanguageStore();
+  const { availableCountries, fetchCountries: fetchCountryList, initialized: countriesInitialized } = useCountryStore();
   const { 
     contact_email, 
     contact_phone, 
@@ -38,12 +29,18 @@ export const Footer = () => {
     }
   }, [initialized, fetchContactInfo]);
 
+  useEffect(() => {
+    if (!countriesInitialized) {
+      fetchCountryList();
+    }
+  }, [countriesInitialized, fetchCountryList]);
+
   const links = [
-    { name: t('footer.faqs'), href: '/faqs' },
-    { name: t('footer.terms'), href: '/terms' },
-    { name: t('footer.privacy'), href: '/privacy' },
-    { name: t('footer.cookies'), href: '/cookies' },
-    { name: t('footer.contactUs'), href: '/contact' },
+    { name: t('footer.faqs'), href: localizePath('/faqs', language) },
+    { name: t('footer.terms'), href: localizePath('/terms', language) },
+    { name: t('footer.privacy'), href: localizePath('/privacy', language) },
+    { name: t('footer.cookies'), href: localizePath('/cookies', language) },
+    { name: t('footer.contactUs'), href: localizePath('/contact', language) },
   ];
 
   const hasSocials = Boolean(social_facebook || social_instagram || social_tiktok);
@@ -110,10 +107,10 @@ export const Footer = () => {
           <div>
             <h3 className="font-semibold text-white mb-4">{t('footer.explore')}</h3>
             <ul className="space-y-2">
-              {COUNTRIES.map((country) => (
+              {availableCountries.map((country) => (
                 <li key={country.slug}>
                   <Link
-                    to={`/countries/${country.slug}`}
+                    to={localizePath(`/countries/${country.slug}`, language)}
                     className="text-sm text-slate-400 hover:text-white transition-colors"
                   >
                     {translateCountryName(country.name, language)}
@@ -179,12 +176,18 @@ export const Footer = () => {
               </div>
               <div>
                 <span className="text-sm font-bold text-white block">
-                  {language === 'es' ? 'Métodos de Pago Aceptados' : 'Accepted Payment Methods'}
+                  {localizeText(language, {
+                    es: 'Métodos de Pago Aceptados',
+                    en: 'Accepted Payment Methods',
+                    fr: 'Modes de paiement acceptés',
+                  })}
                 </span>
                 <span className="text-xs text-slate-400 block mt-0.5">
-                  {language === 'es' 
-                    ? 'Paga con tarjeta, PayPal, Wompi o en efectivo al abordar tu shuttle.' 
-                    : 'Pay online via card, PayPal, Wompi or pay cash when boarding your shuttle.'}
+                  {localizeText(language, {
+                    es: 'Paga con tarjeta, PayPal, Wompi o en efectivo al abordar tu shuttle.',
+                    en: 'Pay online via card, PayPal, Wompi or pay cash when boarding your shuttle.',
+                    fr: 'Payez en ligne par carte, PayPal, Wompi ou en espèces lors de l’embarquement.',
+                  })}
                 </span>
               </div>
             </div>
@@ -247,7 +250,13 @@ export const Footer = () => {
                 title="Pago en Efectivo o Transferencia al momento de viajar"
               >
                 <Wallet className="w-3.5 h-3.5 text-emerald-400" />
-                <span>{language === 'es' ? 'Pago al Abordar' : 'Pay on Arrival'}</span>
+                <span>
+                  {localizeText(language, {
+                    es: 'Pago al Abordar',
+                    en: 'Pay on Arrival',
+                    fr: "Paiement à l'arrivée",
+                  })}
+                </span>
               </div>
 
               {/* SSL 256-bit Seguro */}

@@ -18,7 +18,7 @@ export const AdminCities = () => {
   const [countryFilter, setCountryFilter] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingCity, setEditingCity] = useState<City | null>(null);
-  const [formData, setFormData] = useState({ name: '', slug: '', description: '', image_url: '', country_id: '' });
+  const [formData, setFormData] = useState({ name: '', slug: '', description: '', image_url: '', country_id: '', is_available: true });
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -49,11 +49,12 @@ export const AdminCities = () => {
         slug: city.slug, 
         description: (city as any).description || '', 
         image_url: (city as any).image_url || '',
-        country_id: (city as any).country_id || (city as any).country?.id || ''
+        country_id: (city as any).country_id || (city as any).country?.id || '',
+        is_available: city.is_available !== 0 && city.is_available !== false,
       });
     } else {
       setEditingCity(null);
-      setFormData({ name: '', slug: '', description: '', image_url: '', country_id: '' });
+      setFormData({ name: '', slug: '', description: '', image_url: '', country_id: '', is_available: true });
     }
     setShowModal(true);
   };
@@ -61,7 +62,21 @@ export const AdminCities = () => {
   const handleCloseModal = () => {
     setShowModal(false);
     setEditingCity(null);
-    setFormData({ name: '', slug: '', description: '', image_url: '', country_id: '' });
+    setFormData({ name: '', slug: '', description: '', image_url: '', country_id: '', is_available: true });
+  };
+
+  const handleToggleAvailability = async (city: City) => {
+    try {
+      const currentAvailable = city.is_available !== 0 && city.is_available !== false;
+      const newStatus = currentAvailable ? 0 : 1;
+      setCities((prev) =>
+        prev.map((c) => (c.id === city.id ? { ...c, is_available: newStatus } : c))
+      );
+      await citiesApi.toggleAvailability(city.id);
+    } catch (err) {
+      console.error('Error toggling city availability:', err);
+      fetchData();
+    }
   };
 
   const handleSave = async () => {
@@ -158,6 +173,7 @@ export const AdminCities = () => {
                   <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">City</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">Country</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">Slug</th>
+                  <th className="text-center py-3 px-4 text-sm font-medium text-slate-500">Disponibilidad</th>
                   <th className="text-right py-3 px-4 text-sm font-medium text-slate-500">Actions</th>
                 </tr>
               </thead>
@@ -179,6 +195,25 @@ export const AdminCities = () => {
                     </td>
                     <td className="py-3 px-4 text-slate-600">{getCountryName(city)}</td>
                     <td className="py-3 px-4 text-slate-600">{city.slug}</td>
+                    <td className="py-3 px-4 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAvailability(city)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer shadow-xs ${
+                          city.is_available !== 0 && city.is_available !== false
+                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-300'
+                        }`}
+                        title="Haz clic para activar o desactivar esta ciudad"
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            city.is_available !== 0 && city.is_available !== false ? 'bg-emerald-500' : 'bg-amber-500'
+                          }`}
+                        />
+                        {city.is_available !== 0 && city.is_available !== false ? 'Disponible' : 'No disponible'}
+                      </button>
+                    </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-2">
                         <Button variant="ghost" size="sm" onClick={() => handleOpenModal(city)}>
@@ -201,54 +236,80 @@ export const AdminCities = () => {
       </Card>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-md mx-4">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>{editingCity ? 'Edit City' : 'Add New City'}</CardTitle>
-              <Button variant="ghost" size="sm" onClick={handleCloseModal}>
-                <X className="w-4 h-4" />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+          <Card className="w-full max-w-lg max-h-[90vh] flex flex-col my-auto shadow-2xl overflow-hidden animate-scale-in">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100 dark:border-slate-800 py-3.5 px-6 flex-shrink-0">
+              <CardTitle className="text-lg font-bold text-slate-900 dark:text-white">
+                {editingCity ? 'Editar Ciudad' : 'Agregar Nueva Ciudad'}
+              </CardTitle>
+              <Button variant="ghost" size="sm" onClick={handleCloseModal} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
               </Button>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-4 p-5 sm:p-6 overflow-y-auto flex-1 overscroll-contain">
               <Input 
-                label="City Name" 
-                placeholder="e.g., San José" 
+                label="Nombre de la Ciudad" 
+                placeholder="ej., San Salvador" 
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
               <Select 
-                label="Country" 
-                options={[{ value: '', label: 'Select Country' }, ...countryOptions]}
+                label="País" 
+                options={[{ value: '', label: 'Seleccionar País' }, ...countryOptions]}
                 value={formData.country_id}
                 onChange={(e) => setFormData({ ...formData, country_id: e.target.value })}
               />
               <Input 
-                label="Slug" 
-                placeholder="e.g., san-jose" 
+                label="Slug (Identificador URL)" 
+                placeholder="ej., san-salvador" 
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/\s+/g, '-') })}
               />
               <Input 
-                label="Description" 
-                placeholder="Brief description" 
+                label="Descripción" 
+                placeholder="Breve descripción turística de la ciudad" 
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               />
               <ImageUploader 
-                label="Image"
+                label="Imagen de la Ciudad"
                 type="city"
                 value={formData.image_url}
                 onChange={(url) => setFormData({ ...formData, image_url: url })}
               />
-              <div className="flex gap-3 pt-4">
-                <Button variant="outline" className="flex-1" onClick={handleCloseModal}>
-                  Cancel
-                </Button>
-                <Button className="flex-1" onClick={handleSave} disabled={saving || !formData.name || !formData.country_id}>
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save'}
-                </Button>
+              <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div>
+                  <label className="text-sm font-semibold text-slate-800 dark:text-slate-200 block">
+                    Ciudad disponible
+                  </label>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {formData.is_available ? 'Visible en selectores de búsqueda y listados públicos.' : 'Desactivada de la página pública (no aparecerá en búsquedas ni rutas).'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, is_available: !formData.is_available })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer focus:outline-none ${
+                    formData.is_available ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      formData.is_available ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
               </div>
             </CardContent>
+            <div className="flex gap-3 p-4 sm:px-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex-shrink-0">
+              <Button variant="outline" className="flex-1" onClick={handleCloseModal}>
+                Cancelar
+              </Button>
+              <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" onClick={handleSave} disabled={saving || !formData.name || !formData.country_id}>
+                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
+                {saving ? 'Guardando...' : 'Guardar Ciudad'}
+              </Button>
+            </div>
           </Card>
         </div>
       )}

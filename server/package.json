@@ -9,6 +9,7 @@
     "dev": "node --watch src/index.js",
     "download-images": "node src/download-images.js",
     "reset-db": "node src/reset-db.js",
+    "db:snapshot": "node ../scripts/snapshot-db.js",
     "build:client": "cd ../client && npm ci && npm run build",
     "build": "npm run build:client"
   },

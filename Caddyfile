@@ -1,0 +1,57 @@
+{
+    # Global options
+    admin off
+    servers {
+        trusted_proxies static private_ranges
+    }
+}
+
+# Site block: Listens on port 9000 by default (range 9000-9100)
+# Can be overridden via SITE_ADDRESS environment variable
+{$SITE_ADDRESS::9000} {
+    # Force HTTP -> HTTPS redirect when accessed via Cloudflare Tunnel over plain HTTP
+    @cf_http {
+        header CF-Visitor `*"scheme":"http"*`
+    }
+    redir @cf_http https://{host}{uri} 301
+
+    # High-efficiency compression for API, HTML, CSS and JS
+    encode zstd gzip
+
+    # Enforce HSTS and automatic HTTPS upgrade for all subresources over Cloudflare HTTPS
+    @cf_https {
+        header CF-Visitor `*"scheme":"https"*`
+    }
+    header @cf_https {
+        Strict-Transport-Security "max-age=31536000; includeSubDomains"
+        Content-Security-Policy "upgrade-insecure-requests"
+    }
+
+    # Production security headers
+    header {
+        X-Content-Type-Options "nosniff"
+        X-Frame-Options "SAMEORIGIN"
+        Referrer-Policy "strict-origin-when-cross-origin"
+        -Server
+    }
+
+    # Static images cache
+    @images path /images/*
+    handle @images {
+        header Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
+        reverse_proxy app:3000
+    }
+
+    # Frontend hashed build assets cache
+    @assets path /assets/*
+    handle @assets {
+        header Cache-Control "public, max-age=2592000, immutable"
+        reverse_proxy app:3000
+    }
+
+    # Reverse proxy to backend application container
+    # Preserves upstream X-Forwarded-For and X-Forwarded-Proto from trusted_proxies
+    handle {
+        reverse_proxy app:3000
+    }
+}

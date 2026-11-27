@@ -203,30 +203,32 @@ export const AdminCountries = () => {
       </Card>
 
       {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <Card className="w-full max-w-lg mx-4">
-            <CardHeader className="flex flex-row items-center justify-between">
-              <CardTitle>{editingCountry ? 'Edit Country' : 'Add New Country'}</CardTitle>
-              <Button variant="ghost" size="sm" onClick={handleCloseModal}>
-                <X className="w-4 h-4" />
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-xs flex items-center justify-center z-50 p-3 sm:p-4 overflow-y-auto">
+          <Card className="w-full max-w-lg max-h-[90vh] flex flex-col my-auto shadow-2xl overflow-hidden animate-scale-in">
+            <CardHeader className="flex flex-row items-center justify-between border-b border-slate-100 dark:border-slate-800 py-3.5 px-6 flex-shrink-0">
+              <CardTitle className="text-lg font-bold text-slate-900 dark:text-white">
+                {editingCountry ? 'Editar País' : 'Agregar Nuevo País'}
+              </CardTitle>
+              <Button variant="ghost" size="sm" onClick={handleCloseModal} className="text-slate-400 hover:text-slate-600">
+                <X className="w-5 h-5" />
               </Button>
             </CardHeader>
-            <CardContent className="space-y-4">
+            <CardContent className="space-y-4 p-5 sm:p-6 overflow-y-auto flex-1 overscroll-contain">
               <Input 
-                label="Country Name" 
-                placeholder="e.g., Honduras" 
+                label="Nombre del País" 
+                placeholder="ej., Honduras" 
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
               />
               <Input 
-                label="Slug" 
-                placeholder="e.g., honduras" 
+                label="Slug (Identificador URL)" 
+                placeholder="ej., honduras" 
                 value={formData.slug}
                 onChange={(e) => setFormData({ ...formData, slug: e.target.value.toLowerCase().replace(/\s+/g, '-') })}
               />
               <Input 
-                label="Description" 
-                placeholder="Brief description" 
+                label="Descripción" 
+                placeholder="Breve descripción del país y atractivos" 
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
               />
@@ -234,15 +236,15 @@ export const AdminCountries = () => {
                 type="country"
                 value={formData.image_url}
                 onChange={(url) => setFormData({ ...formData, image_url: url })}
-                label="Country Image"
+                label="Imagen del País"
               />
-              <div className="flex items-center justify-between p-3 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+              <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
                 <div>
                   <label className="text-sm font-semibold text-slate-800 dark:text-slate-200 block">
                     País disponible
                   </label>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
-                    {formData.is_available ? 'Visible como destino activo en el carrusel.' : 'Se mostrará al final del carrusel con estado "No disponible".'}
+                    {formData.is_available ? 'Visible en el carrusel, menús y búsquedas públicas.' : 'Oculto de la página pública (no aparecerá en carrusel, menús ni listados).'}
                   </p>
                 </div>
                 <button
@@ -259,15 +261,16 @@ export const AdminCountries = () => {
                   />
                 </button>
               </div>
-              <div className="flex gap-3 pt-4">
-                <Button variant="outline" className="flex-1" onClick={handleCloseModal}>
-                  Cancel
-                </Button>
-                <Button className="flex-1" onClick={handleSave} disabled={saving || !formData.name || !formData.slug}>
-                  {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Save'}
-                </Button>
-              </div>
             </CardContent>
+            <div className="flex gap-3 p-4 sm:px-6 border-t border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 flex-shrink-0">
+              <Button variant="outline" className="flex-1" onClick={handleCloseModal}>
+                Cancelar
+              </Button>
+              <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold" onClick={handleSave} disabled={saving || !formData.name || !formData.slug}>
+                {saving ? <Loader2 className="w-4 h-4 animate-spin mr-1.5" /> : null}
+                {saving ? 'Guardando...' : 'Guardar País'}
+              </Button>
+            </div>
           </Card>
         </div>
       )}

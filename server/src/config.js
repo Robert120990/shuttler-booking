@@ -4,7 +4,7 @@ import { fileURLToPath } from 'url';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-const serverRoot = path.join(__dirname, '..');
+export const serverRoot = path.join(__dirname, '..');
 
 export const DATA_DIR = process.env.DATA_DIR || serverRoot;
 export const PUBLIC_URL = process.env.PUBLIC_URL || 'http://localhost:3001';

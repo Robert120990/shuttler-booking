@@ -5,6 +5,7 @@ import {
   renderLocationIcon,
   parsePickupDropoffString,
 } from '../../constants/tripPickupDropoff';
+import { localizeText } from '../../i18n';
 import { Building2, MapPin, Info } from 'lucide-react';
 
 interface TripPickupDropoffGridProps {
@@ -36,13 +37,25 @@ export const TripPickupDropoffGrid: React.FC<TripPickupDropoffGridProps> = ({
           <div className="min-w-0 flex-1">
             <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block flex items-center gap-1">
               <Building2 className="w-3 h-3" />
-              {language === 'es' ? 'Punto de Recogida (Origen)' : 'Pickup Point (Origin)'}
+              {localizeText(language, {
+                es: 'Punto de Recogida (Origen)',
+                en: 'Pickup Point (Origin)',
+                fr: 'Point de prise en charge (Départ)',
+              })}
             </span>
             <h4 className="font-bold text-slate-900 text-sm sm:text-base mt-0.5 leading-tight">
-              {language === 'es' ? pickup.title : pickup.titleEn}
+              {localizeText(language, {
+                es: pickup.title,
+                en: pickup.titleEn,
+                fr: pickup.titleFr,
+              })}
             </h4>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              {language === 'es' ? pickup.description : pickup.descriptionEn}
+              {localizeText(language, {
+                es: pickup.description,
+                en: pickup.descriptionEn,
+                fr: pickup.descriptionFr,
+              })}
             </p>
           </div>
         </div>
@@ -55,13 +68,25 @@ export const TripPickupDropoffGrid: React.FC<TripPickupDropoffGridProps> = ({
           <div className="min-w-0 flex-1">
             <span className="text-[11px] font-bold text-blue-800 uppercase tracking-wider block flex items-center gap-1">
               <MapPin className="w-3 h-3" />
-              {language === 'es' ? 'Punto de Entrega (Destino)' : 'Dropoff Point (Destination)'}
+              {localizeText(language, {
+                es: 'Punto de Entrega (Destino)',
+                en: 'Dropoff Point (Destination)',
+                fr: 'Point de dépose (Destination)',
+              })}
             </span>
             <h4 className="font-bold text-slate-900 text-sm sm:text-base mt-0.5 leading-tight">
-              {language === 'es' ? dropoff.title : dropoff.titleEn}
+              {localizeText(language, {
+                es: dropoff.title,
+                en: dropoff.titleEn,
+                fr: dropoff.titleFr,
+              })}
             </h4>
             <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-              {language === 'es' ? dropoff.description : dropoff.descriptionEn}
+              {localizeText(language, {
+                es: dropoff.description,
+                en: dropoff.descriptionEn,
+                fr: dropoff.descriptionFr,
+              })}
             </p>
           </div>
         </div>
@@ -73,7 +98,11 @@ export const TripPickupDropoffGrid: React.FC<TripPickupDropoffGridProps> = ({
           <Info className="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5" />
           <div>
             <span className="font-bold block">
-              {language === 'es' ? 'Nota importante del operador:' : 'Important operator note:'}
+              {localizeText(language, {
+                es: 'Nota importante del operador:',
+                en: 'Important operator note:',
+                fr: "Note importante de l'opérateur :",
+              })}
             </span>
             <p className="mt-0.5 text-amber-800">{customNote}</p>
           </div>

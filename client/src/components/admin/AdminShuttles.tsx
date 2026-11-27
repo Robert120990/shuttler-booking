@@ -66,6 +66,7 @@ export const AdminShuttles = () => {
     cancellation_policy: CONVENTIONAL_SHUTTLE_DEFAULTS.cancellation_policy,
     operator: CONVENTIONAL_SHUTTLE_DEFAULTS.operator,
     pets_allowed: CONVENTIONAL_SHUTTLE_DEFAULTS.pets_allowed,
+    is_available: true,
     luggage_options: [...CONVENTIONAL_SHUTTLE_DEFAULTS.luggage_options] as LuggageOption[],
   });
   const [saving, setSaving] = useState(false);
@@ -87,6 +88,20 @@ export const AdminShuttles = () => {
       console.error('Error fetching data:', error);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleToggleAvailability = async (shuttle: Shuttle) => {
+    try {
+      const currentAvailable = shuttle.is_available !== false && shuttle.is_available !== 0;
+      const newStatus = !currentAvailable;
+      setShuttles((prev) =>
+        prev.map((s) => (s.id === shuttle.id ? { ...s, is_available: newStatus } : s))
+      );
+      await shuttlesApi.toggleAvailability(shuttle.id);
+    } catch (err) {
+      console.error('Error toggling shuttle availability:', err);
+      fetchData();
     }
   };
 
@@ -132,6 +147,7 @@ export const AdminShuttles = () => {
         cancellation_policy: shuttle.cancellation_policy || '',
         operator: (shuttle as any).operator || '',
         pets_allowed: shuttle.pets_allowed || false,
+        is_available: shuttle.is_available !== false && shuttle.is_available !== 0,
         luggage_options: luggageOptions,
       });
     } else {
@@ -157,6 +173,7 @@ export const AdminShuttles = () => {
         cancellation_policy: CONVENTIONAL_SHUTTLE_DEFAULTS.cancellation_policy,
         operator: CONVENTIONAL_SHUTTLE_DEFAULTS.operator,
         pets_allowed: CONVENTIONAL_SHUTTLE_DEFAULTS.pets_allowed,
+        is_available: true,
         luggage_options: [...CONVENTIONAL_SHUTTLE_DEFAULTS.luggage_options],
       });
     }
@@ -392,6 +409,7 @@ export const AdminShuttles = () => {
         cancellation_policy: formData.cancellation_policy,
         operator: formData.operator,
         pets_allowed: formData.pets_allowed,
+        is_available: formData.is_available ? 1 : 0,
         luggage_options: JSON.stringify(formData.luggage_options),
         image_url: isCustom ? formData.image_url : (formData.regenerate_image ? '' : formData.image_url),
         regenerate_image: !isCustom ? formData.regenerate_image : false,
@@ -523,7 +541,7 @@ export const AdminShuttles = () => {
                   <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">Tipo</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">Precio</th>
                   <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">Duración</th>
-                  <th className="text-left py-3 px-4 text-sm font-medium text-slate-500">Estado</th>
+                  <th className="text-center py-3 px-4 text-sm font-medium text-slate-500">Estado</th>
                   <th className="text-right py-3 px-4 text-sm font-medium text-slate-500">Acciones</th>
                 </tr>
               </thead>
@@ -564,8 +582,24 @@ export const AdminShuttles = () => {
                     </td>
                     <td className="py-3 px-4 text-slate-900">${shuttle.price}</td>
                     <td className="py-3 px-4 text-slate-600">{shuttle.duration_hours}h</td>
-                    <td className="py-3 px-4">
-                      <Badge variant="success">activo</Badge>
+                    <td className="py-3 px-4 text-center">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAvailability(shuttle)}
+                        className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold transition-all cursor-pointer shadow-xs ${
+                          shuttle.is_available !== false && shuttle.is_available !== 0
+                            ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200 dark:bg-emerald-900/40 dark:text-emerald-300'
+                            : 'bg-amber-100 text-amber-800 hover:bg-amber-200 dark:bg-amber-900/40 dark:text-amber-300'
+                        }`}
+                        title="Haz clic para activar o desactivar este viaje/shuttle"
+                      >
+                        <span
+                          className={`w-2 h-2 rounded-full ${
+                            shuttle.is_available !== false && shuttle.is_available !== 0 ? 'bg-emerald-500' : 'bg-amber-500'
+                          }`}
+                        />
+                        {shuttle.is_available !== false && shuttle.is_available !== 0 ? 'Activo' : 'Inactivo'}
+                      </button>
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="flex items-center justify-end gap-1.5">
@@ -631,9 +665,28 @@ export const AdminShuttles = () => {
                       <p className="font-semibold text-slate-900">{shuttle.name}</p>
                       <p className="text-sm text-slate-500">{getCityName((shuttle as any).origin_city_id)} → {getCityName((shuttle as any).destination_city_id)}</p>
                     </div>
-                    <Badge variant={shuttle.service_type === 'international' ? 'warning' : 'success'}>
-                      {shuttle.service_type === 'international' ? 'Intl.' : 'Local'}
-                    </Badge>
+                    <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleToggleAvailability(shuttle)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold transition-all cursor-pointer shadow-xs ${
+                          shuttle.is_available !== false && shuttle.is_available !== 0
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                        title="Haz clic para alternar estado"
+                      >
+                        <span
+                          className={`w-1.5 h-1.5 rounded-full ${
+                            shuttle.is_available !== false && shuttle.is_available !== 0 ? 'bg-emerald-500' : 'bg-amber-500'
+                          }`}
+                        />
+                        {shuttle.is_available !== false && shuttle.is_available !== 0 ? 'Activo' : 'Inactivo'}
+                      </button>
+                      <Badge variant={shuttle.service_type === 'international' ? 'warning' : 'success'}>
+                        {shuttle.service_type === 'international' ? 'Intl.' : 'Local'}
+                      </Badge>
+                    </div>
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-slate-100">
                     <div className="flex items-center gap-3 text-sm text-slate-600">
@@ -1039,6 +1092,30 @@ export const AdminShuttles = () => {
                   value={formData.cancellation_policy}
                   onChange={(e) => setFormData({ ...formData, cancellation_policy: e.target.value })}
                 />
+              </div>
+
+              <div className="flex items-center justify-between p-3.5 bg-slate-50 dark:bg-slate-800/50 rounded-xl border border-slate-200 dark:border-slate-700">
+                <div>
+                  <label className="text-sm font-semibold text-slate-800 dark:text-slate-200 block">
+                    Viaje activo / disponible
+                  </label>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    {formData.is_available ? 'Visible para reservas y búsquedas públicas.' : 'Desactivado (oculto de la web pública y búsquedas de usuarios).'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, is_available: !formData.is_available })}
+                  className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors cursor-pointer focus:outline-none ${
+                    formData.is_available ? 'bg-emerald-600' : 'bg-slate-300 dark:bg-slate-600'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-4 w-4 transform rounded-full bg-white transition-transform ${
+                      formData.is_available ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
               </div>
 
               <div className="flex items-center gap-2">

@@ -36,9 +36,13 @@ router.get('/:slug', async (req, res) => {
     const country = await prepare('SELECT * FROM countries WHERE slug = ?').get(req.params.slug);
     if (!country) return res.status(404).json({ error: 'Country not found' });
     
-    const cities = await prepare('SELECT * FROM cities WHERE country_id = ? ORDER BY name').all(country.id);
+    const cities = await prepare(`
+      SELECT * FROM cities 
+      WHERE country_id = ? AND (is_available IS NULL OR (is_available != 0 AND is_available != '0')) 
+      ORDER BY name
+    `).all(country.id);
 
-    // Shuttles saliendo desde este país
+    // Shuttles saliendo desde este país (solo activos y con ciudades y países de destino activos)
     const departureShuttles = await prepare(`
       SELECT s.*, 
         o.name as origin_name, o.slug as origin_slug, o.image_url as origin_image,
@@ -49,10 +53,14 @@ router.get('/:slug', async (req, res) => {
       JOIN cities d ON s.destination_city_id = d.id
       JOIN countries co_dest ON d.country_id = co_dest.id
       WHERE o.country_id = ?
+        AND (s.is_available IS NULL OR (s.is_available != 0 AND s.is_available != '0'))
+        AND (o.is_available IS NULL OR (o.is_available != 0 AND o.is_available != '0'))
+        AND (d.is_available IS NULL OR (d.is_available != 0 AND d.is_available != '0'))
+        AND (co_dest.is_available IS NULL OR (co_dest.is_available != 0 AND co_dest.is_available != '0'))
       ORDER BY s.rating DESC, s.name ASC
     `).all(country.id);
 
-    // Shuttles llegando hacia este país
+    // Shuttles llegando hacia este país (solo activos y con ciudades y países de origen activos)
     const arrivalShuttles = await prepare(`
       SELECT s.*, 
         o.name as origin_name, o.slug as origin_slug, o.image_url as origin_image,
@@ -63,6 +71,10 @@ router.get('/:slug', async (req, res) => {
       JOIN cities d ON s.destination_city_id = d.id
       JOIN countries co_orig ON o.country_id = co_orig.id
       WHERE d.country_id = ?
+        AND (s.is_available IS NULL OR (s.is_available != 0 AND s.is_available != '0'))
+        AND (o.is_available IS NULL OR (o.is_available != 0 AND o.is_available != '0'))
+        AND (d.is_available IS NULL OR (d.is_available != 0 AND d.is_available != '0'))
+        AND (co_orig.is_available IS NULL OR (co_orig.is_available != 0 AND co_orig.is_available != '0'))
       ORDER BY s.rating DESC, s.name ASC
     `).all(country.id);
 
@@ -78,7 +90,9 @@ router.get('/:slug', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+import { requireAdmin } from '../middleware/auth.js';
+
+router.post('/', requireAdmin, async (req, res) => {
   try {
     const { name, slug, description, image_url, is_available } = req.body;
     const id = uuidv4();
@@ -94,7 +108,7 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAdmin, async (req, res) => {
   try {
     const { name, description, image_url, is_available } = req.body;
     const resolvedAvailable = is_available !== undefined ? (is_available ? 1 : 0) : 1;
@@ -110,7 +124,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // PATCH /api/countries/:id/toggle-availability
-router.patch('/:id/toggle-availability', async (req, res) => {
+router.patch('/:id/toggle-availability', requireAdmin, async (req, res) => {
   try {
     const country = await prepare('SELECT * FROM countries WHERE id = ?').get(req.params.id);
     if (!country) return res.status(404).json({ error: 'Country not found' });
@@ -127,7 +141,7 @@ router.patch('/:id/toggle-availability', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     await prepare('DELETE FROM countries WHERE id = ?').run(req.params.id);
     res.status(204).send();

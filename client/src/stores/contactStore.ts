@@ -20,14 +20,14 @@ interface ContactState extends ContactInfo {
 }
 
 const DEFAULT_CONTACT: ContactInfo = {
-  contact_email: 'info@trailexplorer.com',
-  contact_phone: '+503 1234 5678',
-  contact_whatsapp: '+503 1234 5678',
+  contact_email: 'trailexplorersv@gmail.com',
+  contact_phone: '+503 6988 4697',
+  contact_whatsapp: '+503 6988 4697',
   contact_address: 'San Salvador, El Salvador',
   contact_hours: 'Lunes a Domingo: 24/7',
-  social_facebook: '',
-  social_instagram: '',
-  social_tiktok: '',
+  social_facebook: 'https://www.facebook.com/share/19HEU96gE6/',
+  social_instagram: 'https://instagram.com/trailexplorersv',
+  social_tiktok: 'https://tiktok.com/trail_explorersv',
 };
 
 export const useContactStore = create<ContactState>((set, get) => ({

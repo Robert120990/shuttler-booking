@@ -1000,16 +1000,56 @@ export async function seedData() {
   }
 
   const faqs = [
-    { q: 'How can I book a service?', q_en: 'How can I book a service?', a: 'To book a service, click the "Book Now" button on our website. Select an available date, pickup time, enter your locations and number of seats, then proceed to payment.', a_en: 'To book a service, click the "Book Now" button on our website.', category: 'Booking' },
-    { q: 'What payment methods are accepted?', q_en: 'What payment methods are accepted?', a: 'We accept Visa and Mastercard credit/debit cards, ApplePay, GooglePay, and PayPal.', a_en: 'We accept Visa, Mastercard, ApplePay, GooglePay, and PayPal.', category: 'Payment' },
-    { q: 'Can I cancel my reservation?', q_en: 'Can I cancel my reservation?', a: 'You can cancel any service at any time. Cancellations made at least 24 hours before departure are eligible for a refund within 3-5 business days.', a_en: 'You can cancel any service at any time.', category: 'Cancellation' },
-    { q: 'What is the luggage policy?', q_en: 'What is the luggage policy?', a: 'Standard luggage includes one backpack and one small carry-on bag per person. Surfboards, bicycles, or kayaks are not allowed.', a_en: 'One backpack and one carry-on bag per person.', category: 'Travel' },
-    { q: 'Are pets allowed?', q_en: 'Are pets allowed?', a: 'Pets are not allowed on international shuttles. On domestic shuttles, small pets in carriers may be allowed.', a_en: 'Pets are not allowed on international shuttles.', category: 'Travel' },
+    {
+      q: 'How can I book a service?',
+      q_en: 'How can I book a service?',
+      q_fr: 'Comment puis-je réserver un service ?',
+      a: 'To book a service, click the "Book Now" button on our website. Select an available date, pickup time, enter your locations and number of seats, then proceed to payment.',
+      a_en: 'To book a service, click the "Book Now" button on our website.',
+      a_fr: 'Pour réserver un service, cliquez sur le bouton « Réserver » sur notre site web.',
+      category: 'Booking',
+    },
+    {
+      q: 'What payment methods are accepted?',
+      q_en: 'What payment methods are accepted?',
+      q_fr: 'Quels modes de paiement sont acceptés ?',
+      a: 'We accept Visa and Mastercard credit/debit cards, ApplePay, GooglePay, and PayPal.',
+      a_en: 'We accept Visa, Mastercard, ApplePay, GooglePay, and PayPal.',
+      a_fr: 'Nous acceptons Visa, Mastercard, ApplePay, GooglePay et PayPal.',
+      category: 'Payment',
+    },
+    {
+      q: 'Can I cancel my reservation?',
+      q_en: 'Can I cancel my reservation?',
+      q_fr: 'Puis-je annuler ma réservation ?',
+      a: 'You can cancel any service at any time. Cancellations made at least 24 hours before departure are eligible for a refund within 3-5 business days.',
+      a_en: 'You can cancel any service at any time.',
+      a_fr: 'Vous pouvez annuler tout service à tout moment.',
+      category: 'Cancellation',
+    },
+    {
+      q: 'What is the luggage policy?',
+      q_en: 'What is the luggage policy?',
+      q_fr: 'Quelle est la politique en matière de bagages ?',
+      a: 'Standard luggage includes one backpack and one small carry-on bag per person. Surfboards, bicycles, or kayaks are not allowed.',
+      a_en: 'One backpack and one carry-on bag per person.',
+      a_fr: 'Un sac à dos et un bagage à main par personne.',
+      category: 'Travel',
+    },
+    {
+      q: 'Are pets allowed?',
+      q_en: 'Are pets allowed?',
+      q_fr: 'Les animaux sont-ils autorisés ?',
+      a: 'Pets are not allowed on international shuttles. On domestic shuttles, small pets in carriers may be allowed.',
+      a_en: 'Pets are not allowed on international shuttles.',
+      a_fr: 'Les animaux ne sont pas autorisés dans les navettes internationales.',
+      category: 'Travel',
+    },
   ];
 
-  const insertFaq = prepare(`INSERT INTO faqs (id, question, question_en, answer, answer_en, category, "order") VALUES (?, ?, ?, ?, ?, ?, ?)`);
+  const insertFaq = prepare(`INSERT INTO faqs (id, question, question_en, question_fr, answer, answer_en, answer_fr, category, "order") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`);
   for (const f of faqs) {
-    await insertFaq.run(uuidv4(), f.q, f.q_en, f.a, f.a_en, f.category, 0);
+    await insertFaq.run(uuidv4(), f.q, f.q_en, f.q_fr, f.a, f.a_en, f.a_fr, f.category, 0);
   }
 
   await syncDatabaseImages();

@@ -1,6 +1,7 @@
 import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
+import { requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -45,7 +46,7 @@ router.get('/city/:cityIdentifier', async (req, res) => {
 });
 
 // Create hostel
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
   try {
     const { name, city_id, address, phone } = req.body;
     
@@ -77,7 +78,7 @@ router.post('/', async (req, res) => {
 });
 
 // Update hostel
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { name, city_id, address, phone } = req.body;
@@ -114,7 +115,7 @@ router.put('/:id', async (req, res) => {
 });
 
 // Delete hostel
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     await prepare('DELETE FROM hostels WHERE id = ?').run(id);

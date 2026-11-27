@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { Star, Clock, Calendar, CheckCircle, XCircle, ChevronLeft, ChevronRight, Loader2, MessageSquare, CheckCircle2, AlertCircle, Send, Home } from 'lucide-react';
+import { Star, Clock, Calendar, CheckCircle, XCircle, ChevronLeft, ChevronRight, ChevronDown, Loader2, MessageSquare, CheckCircle2, AlertCircle, Send, Home, ShieldCheck, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Badge } from '../ui/Badge';
@@ -8,7 +8,7 @@ import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 import { useBookingStore } from '../../stores/bookingStore';
 import { useAuthStore } from '../../stores/authStore';
-import { useLanguageStore } from '../../i18n';
+import { useLanguageStore, localizeText, localizePath } from '../../i18n';
 import { shuttlesApi, reviewsApi } from '../../api/endpoints';
 import { getImageUrl } from '../../api/client';
 import { BookingModal } from './BookingModal';
@@ -17,6 +17,7 @@ import { TripServicesGrid } from './TripServicesGrid';
 import { TripToBringGrid } from './TripToBringGrid';
 import { TripPickupDropoffGrid } from './TripPickupDropoffGrid';
 import { SEO } from '../seo/SEO';
+import { SITE_URL } from '../seo/schema';
 import {
   translateRouteName,
   translateLuggagePolicy,
@@ -109,7 +110,11 @@ export const ShuttlePage = () => {
     if (!reviewForm.user_name.trim()) {
       setReviewFeedback({
         type: 'error',
-        message: language === 'es' ? 'Por favor ingresa tu nombre de viajero.' : 'Please enter your name.',
+        message: localizeText(language, {
+          es: 'Por favor ingresa tu nombre de viajero.',
+          en: 'Please enter your name.',
+          fr: 'Veuillez saisir votre nom.',
+        }),
       });
       return;
     }
@@ -117,7 +122,11 @@ export const ShuttlePage = () => {
     if (!reviewForm.comment.trim() || reviewForm.comment.trim().length < 5) {
       setReviewFeedback({
         type: 'error',
-        message: language === 'es' ? 'Tu comentario debe tener al menos 5 caracteres.' : 'Your comment must be at least 5 characters.',
+        message: localizeText(language, {
+          es: 'Tu comentario debe tener al menos 5 caracteres.',
+          en: 'Your comment must be at least 5 characters.',
+          fr: 'Votre commentaire doit contenir au moins 5 caractères.',
+        }),
       });
       return;
     }
@@ -142,7 +151,11 @@ export const ShuttlePage = () => {
         await fetchReviews(shuttle.id);
         setReviewFeedback({
           type: 'success',
-          message: language === 'es' ? '¡Muchas gracias! Tu reseña ha sido publicada.' : 'Thank you! Your review has been published.',
+          message: localizeText(language, {
+            es: '¡Muchas gracias! Tu reseña ha sido publicada.',
+            en: 'Thank you! Your review has been published.',
+            fr: 'Merci beaucoup ! Votre avis a été publié.',
+          }),
         });
         setReviewForm({
           user_name: user?.name || '',
@@ -154,7 +167,13 @@ export const ShuttlePage = () => {
       }
     } catch (err: any) {
       console.error('Error creating review:', err);
-      const msg = err.response?.data?.error || (language === 'es' ? 'Error al enviar la reseña. Intenta de nuevo.' : 'Failed to submit review.');
+      const msg =
+        err.response?.data?.error ||
+        localizeText(language, {
+          es: 'Error al enviar la reseña. Intenta de nuevo.',
+          en: 'Failed to submit review.',
+          fr: "Erreur lors de l'envoi de l'avis. Veuillez réessayer.",
+        });
       setReviewFeedback({ type: 'error', message: msg });
     } finally {
       setSubmittingReview(false);
@@ -174,7 +193,7 @@ export const ShuttlePage = () => {
       <div className="h-96 flex items-center justify-center bg-slate-50">
         <div className="text-center">
           <h1 className="text-2xl font-bold text-slate-900">{t('common.notFound')}</h1>
-          <Link to="/" className="text-emerald-600 hover:underline mt-4 inline-block">
+          <Link to={localizePath('/', language)} className="text-emerald-600 hover:underline mt-4 inline-block">
             {t('common.backToHome')}
           </Link>
         </div>
@@ -246,28 +265,39 @@ export const ShuttlePage = () => {
     ? rawImages
     : [(shuttle as any).destination_image || (shuttle as any).origin_image || '/placeholder.jpg'];
 
-  const tripSchema = {
+  const isPaused = shuttle.is_available === false || shuttle.is_available === 0 || (shuttle as any).is_available === '0';
+  const effectiveReviewCount = Number(reviewStats?.reviewCount || shuttle.review_count || reviews.length || 0);
+  const effectiveRating = Number(reviewStats?.averageRating || shuttle.rating || 5.0);
+  const localizedShuttleUrl = `${SITE_URL}${localizePath(`/shuttles/${shuttle.slug}`, language)}`;
+  const localizedOriginCityUrl = `${SITE_URL}${localizePath(`/cities/${(shuttle as any).origin_slug || ''}`, language)}`;
+  const localizedHomeUrl = `${SITE_URL}${localizePath('/', language)}`;
+
+  const tripSchema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
     name: `${routeName} Shuttle`,
-    description: shuttle.description || `Book a shuttle from ${originName} to ${destName}.`,
-    image: getImageUrl(shuttle.image_url),
+    description: description || `Shuttle ${routeName}`,
+    image: getImageUrl(shuttle.image_url || (shuttle as any).destination_image || (shuttle as any).origin_image),
     sku: `shuttle-${shuttle.slug}`,
     brand: {
       '@type': 'Organization',
-      name: (shuttle as any).operator || 'Trail Explorer',
+      name: operator || 'Trail Explorer SV',
     },
-    aggregateRating: {
-      '@type': 'AggregateRating',
-      ratingValue: Number(shuttle.rating) || 5.0,
-      reviewCount: Number(shuttle.review_count) || 0,
-    },
+    ...(effectiveReviewCount > 0
+      ? {
+          aggregateRating: {
+            '@type': 'AggregateRating',
+            ratingValue: Number(effectiveRating.toFixed(1)),
+            reviewCount: effectiveReviewCount,
+          },
+        }
+      : {}),
     offers: {
       '@type': 'Offer',
       price: shuttle.price,
       priceCurrency: 'USD',
-      availability: 'https://schema.org/InStock',
-      url: `https://trailexplorer.com/shuttles/${shuttle.slug}`,
+      availability: isPaused ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+      url: localizedShuttleUrl,
     },
   };
 
@@ -275,9 +305,9 @@ export const ShuttlePage = () => {
     '@context': 'https://schema.org',
     '@type': 'BreadcrumbList',
     itemListElement: [
-      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://trailexplorer.com/' },
-      { '@type': 'ListItem', position: 2, name: originName, item: `https://trailexplorer.com/cities/${(shuttle as any).origin_slug || ''}` },
-      { '@type': 'ListItem', position: 3, name: routeName, item: `https://trailexplorer.com/shuttles/${shuttle.slug}` },
+      { '@type': 'ListItem', position: 1, name: t('nav.home'), item: localizedHomeUrl },
+      { '@type': 'ListItem', position: 2, name: originName || routeName, item: localizedOriginCityUrl },
+      { '@type': 'ListItem', position: 3, name: routeName, item: localizedShuttleUrl },
     ],
   };
 
@@ -286,28 +316,135 @@ export const ShuttlePage = () => {
     '@type': 'Service',
     serviceType: 'Shuttle Transfer',
     name: `${routeName} Shuttle`,
-    description: shuttle.description || `Shuttle transfer from ${originName} to ${destName}.`,
+    description: description || `Shuttle transfer ${routeName}.`,
     provider: {
       '@type': 'Organization',
-      name: (shuttle as any).operator || 'Trail Explorer',
+      name: operator || 'Trail Explorer SV',
     },
-    areaServed: [originName, destName],
+    areaServed: [originName, destName].filter(Boolean),
     offers: {
       '@type': 'Offer',
       price: shuttle.price,
       priceCurrency: 'USD',
+      availability: isPaused ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
     },
+  };
+
+  const isInternational = shuttle.service_type === 'international';
+  const scheduleDisplay = shuttle.schedule || localizeText(language, {
+    es: 'Salidas diarias programadas',
+    en: 'Daily scheduled departures',
+    fr: 'Départs quotidiens programmés',
+  });
+
+  const routeFaqs = [
+    {
+      q: localizeText(language, {
+        es: `¿Cuánto cuesta el shuttle ${routeName} y qué incluye?`,
+        en: `How much is the ${routeName} shuttle and what is included?`,
+        fr: `Combien coûte la navette ${routeName} et qu'est-ce qui est inclus ?`,
+      }),
+      a: localizeText(language, {
+        es: `El pasaje para la ruta ${routeName} tiene un costo desde $${shuttle.price} USD por persona. Incluye asiento garantizado en vehículo con aire acondicionado, recogida puerta a puerta en hoteles u hostales de ${originName || 'origen'} y equipaje estándar (${luggagePolicy}).`,
+        en: `Tickets for the ${routeName} route start at $${shuttle.price} USD per person. This includes a guaranteed seat in an air-conditioned vehicle, door-to-door pickup at hotels or hostels in ${originName || 'origin'}, and standard luggage (${luggagePolicy}).`,
+        fr: `Le billet pour le trajet ${routeName} est proposé à partir de $${shuttle.price} USD par personne. Il inclut une place garantie dans un véhicule climatisé, la prise en charge porte-à-porte à votre hôtel ou auberge à ${originName || 'départ'} et les bagages standards (${luggagePolicy}).`,
+      }),
+    },
+    {
+      q: localizeText(language, {
+        es: `¿Cuánto dura el viaje y en qué horario sale desde ${originName || 'el origen'}?`,
+        en: `How long does the trip take and what is the departure schedule from ${originName || 'origin'}?`,
+        fr: `Quelle est la durée du trajet et quels sont les horaires depuis ${originName || 'le départ'} ?`,
+      }),
+      a: localizeText(language, {
+        es: `La duración aproximada del traslado es de ${duration} horas (${availability}). Horario de salida: ${scheduleDisplay}. Recomendamos estar listo en el lobby 15 minutos antes.`,
+        en: `The estimated travel time is ${duration} hours (${availability}). Departure schedule: ${scheduleDisplay}. Please be ready at your hotel lobby 15 minutes prior to pickup.`,
+        fr: `La durée estimée du trajet est de ${duration} heures (${availability}). Horaires de départ : ${scheduleDisplay}. Veuillez vous présenter dans le hall 15 minutes avant l'heure prévue.`,
+      }),
+    },
+    {
+      q: isInternational
+        ? localizeText(language, {
+            es: `¿Qué documentos necesito para cruzar la frontera en la ruta ${routeName}?`,
+            en: `What documents do I need for the border crossing on the ${routeName} route?`,
+            fr: `Quels documents sont nécessaires pour le passage de frontière sur le trajet ${routeName} ?`,
+          })
+        : localizeText(language, {
+            es: `¿Dónde me recogen y dónde me dejan en ${destName || 'el destino'}?`,
+            en: `Where are the pickup and drop-off locations in ${originName || 'origin'} and ${destName || 'destination'}?`,
+            fr: `Où s'effectuent la prise en charge et la dépose à ${originName || 'départ'} et ${destName || 'destination'} ?`,
+          }),
+      a: isInternational
+        ? localizeText(language, {
+            es: `Al ser un servicio internacional, debes presentar tu pasaporte físico vigente con al menos 6 meses de validez (y visa si aplica según tu nacionalidad). Nuestro equipo brinda asistencia durante todo el trámite migratorio en frontera; se recomienda llevar algo de efectivo en USD para posibles tasas municipales fronterizas.`,
+            en: `As this is an international cross-border service, you must carry a valid physical passport with at least 6 months of validity remaining (plus any required visa for your nationality). Our team assists you throughout the border immigration process; carry a small amount of USD cash for potential local border fees.`,
+            fr: `S'agissant d'un trajet international transfrontalier, vous devez présenter un passeport physique valide au moins 6 mois (et un visa si requis selon votre nationalité). Notre équipe vous accompagne tout au long des formalités frontalières ; prévoyez un peu d'espèces en USD pour d'éventuelles taxes locales.`,
+          })
+        : localizeText(language, {
+            es: `Ofrecemos recogida directa en hoteles, hostales o direcciones céntricas de ${originName || 'origen'} y entrega puerta a puerta en alojamientos principales de ${destName || 'destino'}. Puedes seleccionar tu hostal o ingresar una dirección personalizada al reservar.`,
+            en: `We offer direct pickup at hotels, hostels, or central addresses in ${originName || 'origin'} and door-to-door drop-off at main accommodations in ${destName || 'destination'}. You can select your hostel or enter a custom address during checkout.`,
+            fr: `Nous assurons la prise en charge directe aux hôtels, auberges ou adresses centrales à ${originName || 'départ'} et la dépose porte-à-porte dans les principaux hébergements de ${destName || 'destination'}. Vous pourrez choisir votre hôtel ou saisir une adresse personnalisée lors de la réservation.`,
+          }),
+    },
+    {
+      q: localizeText(language, {
+        es: '¿Puedo llevar tabla de surf o equipaje adicional?',
+        en: 'Can I bring a surfboard or extra luggage?',
+        fr: 'Puis-je transporter une planche de surf ou des bagages supplémentaires ?',
+      }),
+      a: localizeText(language, {
+        es: `La tarifa base incluye ${luggagePolicy}. Si viajas con tabla de surf, maleta extra o equipo voluminoso, puedes añadir las opciones de equipaje adicional directamente en el formulario de reserva.`,
+        en: `The base fare includes ${luggagePolicy}. If you are traveling with a surfboard, extra suitcase, or bulky gear, you can add extra luggage options directly in the booking form.`,
+        fr: `Le tarif de base inclut ${luggagePolicy}. Si vous voyagez avec une planche de surf, une valise supplémentaire ou un équipement encombrant, vous pouvez ajouter l'option bagage supplémentaire lors de la réservation.`,
+      }),
+    },
+    {
+      q: localizeText(language, {
+        es: '¿Cómo funcionan los pagos y cancelaciones?',
+        en: 'How do payments and cancellations work?',
+        fr: 'Comment fonctionnent les paiements et les annulations ?',
+      }),
+      a: localizeText(language, {
+        es: `${cancellationPolicy || 'Cancelación gratuita hasta 24 horas antes de la salida.'} Puedes pagar en línea de forma segura con tarjeta, PayPal o elegir pago al abordar según disponibilidad.`,
+        en: `${cancellationPolicy || 'Free cancellation up to 24 hours before departure.'} You can pay securely online by card or PayPal, or choose pay on arrival where available.`,
+        fr: `${cancellationPolicy || "Annulation gratuite jusqu'à 24 heures avant le départ."} Vous pouvez payer en ligne par carte ou PayPal, ou opter pour le paiement à l'arrivée selon disponibilité.`,
+      }),
+    },
+  ];
+
+  const routeFaqSchema = {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: routeFaqs.map((item) => ({
+      '@type': 'Question',
+      name: item.q,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: item.a,
+      },
+    })),
   };
 
   return (
     <div className="bg-slate-50">
       <SEO
-        title={language === 'es' ? `Shuttle ${routeName} - Desde $${shuttle.price} USD` : `${routeName} Shuttle - From $${shuttle.price}/person`}
-        description={description || `Shuttle ${routeName}. ${duration} horas, $${shuttle.price} USD por persona. Reserva en línea con confirmación inmediata.`}
+        title={localizeText(language, {
+          es: `Shuttle ${routeName} | Desde $${shuttle.price} USD`,
+          en: `${routeName} Shuttle | From $${shuttle.price} USD`,
+          fr: `Navette ${routeName} | Dès $${shuttle.price} USD`,
+        })}
+        description={
+          description ||
+          localizeText(language, {
+            es: `Shuttle ${routeName}. ${duration} horas, $${shuttle.price} USD por persona. Reserva en línea con confirmación inmediata.`,
+            en: `${routeName} Shuttle. ${duration} hours, $${shuttle.price} USD per person. Book online with instant confirmation.`,
+            fr: `Navette ${routeName}. ${duration} heures, $${shuttle.price} USD par personne. Réservez en ligne avec confirmation immédiate.`,
+          })
+        }
         path={`/shuttles/${shuttle.slug}`}
         image={getImageUrl(shuttle.image_url || (shuttle as any).destination_image || (shuttle as any).origin_image)}
         type="product"
-        jsonLd={[tripSchema, breadcrumbSchema, transferSchema]}
+        jsonLd={[tripSchema, breadcrumbSchema, transferSchema, routeFaqSchema]}
       />
       {/* Barra de Navegación / Volver */}
       <div className="bg-white border-b border-slate-200 sticky top-16 z-30 shadow-xs">
@@ -317,24 +454,24 @@ export const ShuttlePage = () => {
               if (window.history.length > 2) {
                 navigate(-1);
               } else {
-                navigate('/');
+                navigate(localizePath('/', language));
               }
             }}
             className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-700 hover:text-emerald-600 bg-slate-100 hover:bg-slate-200/80 transition-colors py-1.5 px-3 rounded-lg cursor-pointer"
           >
             <ChevronLeft className="w-4 h-4" />
-            <span>{language === 'es' ? 'Volver' : 'Back'}</span>
+            <span>{localizeText(language, { es: 'Volver', en: 'Back', fr: 'Retour' })}</span>
           </button>
 
           <nav className="flex items-center gap-2 text-xs text-slate-500 overflow-x-auto whitespace-nowrap pl-4">
-            <Link to="/" className="hover:text-emerald-600 flex items-center gap-1">
+            <Link to={localizePath('/', language)} className="hover:text-emerald-600 flex items-center gap-1">
               <Home className="w-3.5 h-3.5" />
               <span>{t('nav.home')}</span>
             </Link>
             <span>/</span>
             {(shuttle as any).origin_slug ? (
               <>
-                <Link to={`/cities/${(shuttle as any).origin_slug}`} className="hover:text-emerald-600">
+                <Link to={localizePath(`/cities/${(shuttle as any).origin_slug}`, language)} className="hover:text-emerald-600">
                   {originName}
                 </Link>
                 <span>/</span>
@@ -344,6 +481,28 @@ export const ShuttlePage = () => {
           </nav>
         </div>
       </div>
+
+      {isPaused && (
+        <div className="bg-amber-50 border-b border-amber-200 py-3 px-4">
+          <div className="max-w-7xl mx-auto flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-amber-900 text-xs sm:text-sm font-medium">
+            <span>
+              ⚠️{' '}
+              {localizeText(language, {
+                es: 'Este viaje se encuentra actualmente pausado o no disponible para reservas automáticas en línea.',
+                en: 'This route is currently paused or unavailable for automated online bookings.',
+                fr: 'Ce trajet est actuellement suspendu ou indisponible pour la réservation automatique en ligne.',
+              })}
+            </span>
+            <Link to={localizePath('/', language)} className="text-emerald-700 hover:text-emerald-800 font-bold underline whitespace-nowrap">
+              {localizeText(language, {
+                es: 'Ver otros shuttles activos →',
+                en: 'View active shuttles →',
+                fr: 'Voir les navettes actives →',
+              })}
+            </Link>
+          </div>
+        </div>
+      )}
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
@@ -399,7 +558,8 @@ export const ShuttlePage = () => {
                       {(Number(reviewStats?.averageRating) || rating).toFixed(1)}
                     </span>
                     <span className="text-xs text-slate-500 font-normal underline decoration-slate-300">
-                      ({reviewStats?.reviewCount || reviews.length} {language === 'es' ? 'reseñas' : 'reviews'})
+                      ({reviewStats?.reviewCount || reviews.length}{' '}
+                      {localizeText(language, { es: 'reseñas', en: 'reviews', fr: 'avis' })})
                     </span>
                   </a>
                 </div>
@@ -415,7 +575,14 @@ export const ShuttlePage = () => {
                   {shuttle.schedule && (
                     <div className="flex items-center gap-2">
                       <Clock className="w-4 h-4 text-emerald-600" />
-                      <span>{language === 'es' ? 'Salida: ' : 'Departure: '}{shuttle.schedule}</span>
+                      <span>
+                        {localizeText(language, {
+                          es: 'Salida: ',
+                          en: 'Departure: ',
+                          fr: 'Départ : ',
+                        })}
+                        {shuttle.schedule}
+                      </span>
                     </div>
                   )}
                   {availability && (
@@ -530,13 +697,39 @@ export const ShuttlePage = () => {
                   </div>
                   <div className="flex items-center gap-2">
                     <Calendar className="w-4 h-4 text-slate-400" />
-                    <span>{dates.length} {language === 'es' ? 'fechas disponibles' : 'available dates'}</span>
+                    <span>
+                      {dates.length}{' '}
+                      {localizeText(language, {
+                        es: 'fechas disponibles',
+                        en: 'available dates',
+                        fr: 'dates disponibles',
+                      })}
+                    </span>
                   </div>
                 </div>
 
-                <Button className="w-full" size="lg" onClick={handleBooking}>
-                  {t('shuttle.reserveNow')}
-                </Button>
+                {shuttle.is_available === false || shuttle.is_available === 0 || (shuttle as any).is_available === '0' ? (
+                  <div className="space-y-2">
+                    <Button className="w-full bg-slate-300 dark:bg-slate-700 text-slate-500 cursor-not-allowed" size="lg" disabled>
+                      {localizeText(language, {
+                        es: 'Ruta Pausada',
+                        en: 'Route Paused',
+                        fr: 'Itinéraire suspendu',
+                      })}
+                    </Button>
+                    <p className="text-xs text-center text-slate-500">
+                      {localizeText(language, {
+                        es: 'Consulta por salidas privadas o fechas especiales vía WhatsApp.',
+                        en: 'Inquire for private or custom dates via WhatsApp.',
+                        fr: 'Renseignez-vous sur les départs privés ou dates spéciales via WhatsApp.',
+                      })}
+                    </p>
+                  </div>
+                ) : (
+                  <Button className="w-full" size="lg" onClick={handleBooking}>
+                    {t('shuttle.reserveNow')}
+                  </Button>
+                )}
                 <p className="text-xs text-center text-slate-500 mt-2">
                   {t('shuttle.demoMode')}
                 </p>
@@ -544,20 +737,85 @@ export const ShuttlePage = () => {
             </Card>
           </div>
         </div>
+        {/* SECCIÓN DE GUÍA PRÁCTICA Y PREGUNTAS FRECUENTES DE LA RUTA */}
+        <section className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6 mt-12">
+          <div className="flex items-start gap-3 pb-4 border-b border-slate-100">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-600 flex items-center justify-center flex-shrink-0">
+              {isInternational ? <ShieldCheck className="w-5 h-5" /> : <Info className="w-5 h-5" />}
+            </div>
+            <div>
+              <h2 className="text-xl font-bold text-slate-900">
+                {localizeText(language, {
+                  es: `Guía Práctica y Preguntas Frecuentes: ${routeName}`,
+                  en: `Travel Guide & Frequently Asked Questions: ${routeName}`,
+                  fr: `Guide pratique et questions fréquentes : ${routeName}`,
+                })}
+              </h2>
+              <p className="text-xs text-slate-500 mt-1">
+                {isInternational
+                  ? localizeText(language, {
+                      es: 'Información clave de cruce fronterizo, documentación CA-4, recogida puerta a puerta y equipaje.',
+                      en: 'Key cross-border travel tips, passport & CA-4 requirements, door-to-door pickup and luggage details.',
+                      fr: 'Informations clés sur le passage de frontière, le passeport et les règles CA-4, la prise en charge et les bagages.',
+                    })
+                  : localizeText(language, {
+                      es: 'Todo lo que debes saber sobre horarios, puntos de recogida en hotel, equipaje y cancelación.',
+                      en: 'Everything you need to know about schedules, hotel pickup points, luggage and cancellation.',
+                      fr: 'Tout ce qu’il faut savoir sur les horaires, la prise en charge à l’hôtel, les bagages et l’annulation.',
+                    })}
+              </p>
+            </div>
+          </div>
+
+          <div className="bg-emerald-50/70 border border-emerald-200/80 rounded-xl p-4 text-xs sm:text-sm text-emerald-950 leading-relaxed">
+            {isInternational
+              ? localizeText(language, {
+                  es: `Viaje internacional de ${originName || 'origen'} a ${destName || 'destino'}: nuestro conductor y equipo te orientan en el cruce fronterizo (trámites migratorios de salida y entrada). Recuerda portar pasaporte vigente (mínimo 6 meses) y efectivo en USD para posibles tasas locales.`,
+                  en: `International cross-border transfer from ${originName || 'origin'} to ${destName || 'destination'}: our driver and team guide you through immigration exit and entry procedures. Please bring a passport valid for at least 6 months and small USD cash for potential local border fees.`,
+                  fr: `Transfert international de ${originName || 'départ'} vers ${destName || 'destination'} : notre chauffeur et notre équipe vous accompagnent lors des formalités douanières et d'immigration. Pensez à avoir un passeport valide au moins 6 mois et un peu d'espèces en USD pour d'éventuelles taxes frontalières.`,
+                })
+              : localizeText(language, {
+                  es: `Traslado directo de ${originName || 'origen'} a ${destName || 'destino'} en van turística con aire acondicionado. Salidas programadas (${scheduleDisplay}) con recogida puerta a puerta en hoteles y hostales 15 minutos antes de la hora de salida.`,
+                  en: `Direct tourist van transfer from ${originName || 'origin'} to ${destName || 'destination'} with air conditioning. Scheduled departures (${scheduleDisplay}) with door-to-door pickup at hotels and hostels 15 minutes prior to departure.`,
+                  fr: `Transfert direct en minibus touristique climatisé de ${originName || 'départ'} vers ${destName || 'destination'}. Départs programmés (${scheduleDisplay}) avec prise en charge porte-à-porte dans les hôtels et auberges 15 minutes avant le départ.`,
+                })}
+          </div>
+
+          <div className="space-y-3">
+            {routeFaqs.map((faq, idx) => (
+              <details key={idx} className="group border border-slate-200 rounded-xl overflow-hidden">
+                <summary className="flex items-center justify-between cursor-pointer list-none px-4 py-3.5 bg-slate-50 hover:bg-slate-100 transition-colors text-sm font-semibold text-slate-900">
+                  <span>{faq.q}</span>
+                  <ChevronDown className="w-4 h-4 text-slate-500 flex-shrink-0 ml-3 group-open:rotate-180 transition-transform" />
+                </summary>
+                <div className="px-4 py-3 text-xs sm:text-sm text-slate-600 leading-relaxed bg-white border-t border-slate-100">
+                  {faq.a}
+                </div>
+              </details>
+            ))}
+          </div>
+        </section>
+
               {/* SECCIÓN DE RESEÑAS Y VALORACIONES AL FINAL DE LA PÁGINA */}
-        <div id="reviews-section" className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6 mt-12">
+        <div id="reviews-section" className="bg-white rounded-xl shadow-sm border border-slate-200 p-6 md:p-8 space-y-6 mt-8">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-100">
                 <div>
                   <div className="flex items-center gap-2">
                     <MessageSquare className="w-5 h-5 text-emerald-600" />
                     <h2 className="text-xl font-bold text-slate-900">
-                      {language === 'es' ? 'Reseñas y Valoraciones de Viajeros' : 'Traveler Reviews & Ratings'}
+                      {localizeText(language, {
+                        es: 'Reseñas y Valoraciones de Viajeros',
+                        en: 'Traveler Reviews & Ratings',
+                        fr: 'Avis et notes des voyageurs',
+                      })}
                     </h2>
                   </div>
                   <p className="text-xs text-slate-500 mt-1">
-                    {language === 'es'
-                      ? 'Experiencias reales compartidas por pasajeros que han realizado esta ruta'
-                      : 'Real experiences shared by travelers who booked this shuttle'}
+                    {localizeText(language, {
+                      es: 'Experiencias reales compartidas por pasajeros que han realizado esta ruta',
+                      en: 'Real experiences shared by travelers who booked this shuttle',
+                      fr: 'Expériences réelles partagées par les voyageurs ayant effectué ce trajet',
+                    })}
                   </p>
                 </div>
 
@@ -566,7 +824,19 @@ export const ShuttlePage = () => {
                   className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-sm flex items-center gap-2 self-start sm:self-auto"
                 >
                   <Star className="w-4 h-4 fill-current text-amber-300" />
-                  <span>{showReviewForm ? (language === 'es' ? 'Cancelar Reseña' : 'Cancel Review') : (language === 'es' ? 'Escribir una Reseña' : 'Write a Review')}</span>
+                  <span>
+                    {showReviewForm
+                      ? localizeText(language, {
+                          es: 'Cancelar Reseña',
+                          en: 'Cancel Review',
+                          fr: "Annuler l'avis",
+                        })
+                      : localizeText(language, {
+                          es: 'Escribir una Reseña',
+                          en: 'Write a Review',
+                          fr: 'Écrire un avis',
+                        })}
+                  </span>
                 </Button>
               </div>
 
@@ -596,17 +866,29 @@ export const ShuttlePage = () => {
                 >
                   <div className="flex items-center justify-between pb-2 border-b border-slate-200">
                     <h3 className="text-sm font-bold text-slate-900">
-                      {language === 'es' ? 'Comparte tu experiencia con otros viajeros' : 'Share your trip experience'}
+                      {localizeText(language, {
+                        es: 'Comparte tu experiencia con otros viajeros',
+                        en: 'Share your trip experience',
+                        fr: 'Partagez votre expérience de voyage',
+                      })}
                     </h3>
                     <span className="text-[11px] text-slate-500 font-medium">
-                      {language === 'es' ? 'Puntuación obligatoria' : 'Rating required'}
+                      {localizeText(language, {
+                        es: 'Puntuación obligatoria',
+                        en: 'Rating required',
+                        fr: 'Note obligatoire',
+                      })}
                     </span>
                   </div>
 
                   {/* Selector de Estrellas Interactivo */}
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                      {language === 'es' ? '¿Cómo calificarías este viaje?' : 'How would you rate this trip?'}
+                      {localizeText(language, {
+                        es: '¿Cómo calificarías este viaje?',
+                        en: 'How would you rate this trip?',
+                        fr: 'Comment évalueriez-vous ce trajet ?',
+                      })}
                     </label>
                     <div className="flex items-center gap-2">
                       <div className="flex items-center gap-1">
@@ -631,11 +913,36 @@ export const ShuttlePage = () => {
                         })}
                       </div>
                       <span className="text-xs font-semibold text-slate-700 ml-2">
-                        {reviewForm.rating === 5 && (language === 'es' ? '¡Excelente servicio! (5/5)' : 'Excellent! (5/5)')}
-                        {reviewForm.rating === 4 && (language === 'es' ? 'Muy bueno (4/5)' : 'Very Good (4/5)')}
-                        {reviewForm.rating === 3 && (language === 'es' ? 'Promedio / Bueno (3/5)' : 'Good (3/5)')}
-                        {reviewForm.rating === 2 && (language === 'es' ? 'Regular (2/5)' : 'Fair (2/5)')}
-                        {reviewForm.rating === 1 && (language === 'es' ? 'Mala experiencia (1/5)' : 'Poor (1/5)')}
+                        {reviewForm.rating === 5 &&
+                          localizeText(language, {
+                            es: '¡Excelente servicio! (5/5)',
+                            en: 'Excellent! (5/5)',
+                            fr: 'Excellent ! (5/5)',
+                          })}
+                        {reviewForm.rating === 4 &&
+                          localizeText(language, {
+                            es: 'Muy bueno (4/5)',
+                            en: 'Very Good (4/5)',
+                            fr: 'Très bien (4/5)',
+                          })}
+                        {reviewForm.rating === 3 &&
+                          localizeText(language, {
+                            es: 'Promedio / Bueno (3/5)',
+                            en: 'Good (3/5)',
+                            fr: 'Bien (3/5)',
+                          })}
+                        {reviewForm.rating === 2 &&
+                          localizeText(language, {
+                            es: 'Regular (2/5)',
+                            en: 'Fair (2/5)',
+                            fr: 'Moyen (2/5)',
+                          })}
+                        {reviewForm.rating === 1 &&
+                          localizeText(language, {
+                            es: 'Mala experiencia (1/5)',
+                            en: 'Poor (1/5)',
+                            fr: 'Mauvais (1/5)',
+                          })}
                       </span>
                     </div>
                   </div>
@@ -643,11 +950,20 @@ export const ShuttlePage = () => {
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        {language === 'es' ? 'Tu Nombre o Apodo' : 'Your Name'} *
+                        {localizeText(language, {
+                          es: 'Tu Nombre o Apodo',
+                          en: 'Your Name',
+                          fr: 'Votre nom',
+                        })}{' '}
+                        *
                       </label>
                       <Input
                         type="text"
-                        placeholder={language === 'es' ? 'Ej. Sofía Méndez' : 'e.g. Sophia Mendez'}
+                        placeholder={localizeText(language, {
+                          es: 'Ej. Sofía Méndez',
+                          en: 'e.g. Sophia Mendez',
+                          fr: 'ex. Claire Dupont',
+                        })}
                         value={reviewForm.user_name}
                         onChange={(e) => setReviewForm({ ...reviewForm, user_name: e.target.value })}
                         required
@@ -656,11 +972,26 @@ export const ShuttlePage = () => {
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-slate-700 mb-1">
-                        {language === 'es' ? 'Tu Correo Electrónico' : 'Your Email'} ({language === 'es' ? 'Opcional / Privado' : 'Optional / Private'})
+                        {localizeText(language, {
+                          es: 'Tu Correo Electrónico',
+                          en: 'Your Email',
+                          fr: 'Votre e-mail',
+                        })}{' '}
+                        (
+                        {localizeText(language, {
+                          es: 'Opcional / Privado',
+                          en: 'Optional / Private',
+                          fr: 'Optionnel / Privé',
+                        })}
+                        )
                       </label>
                       <Input
                         type="email"
-                        placeholder="tu-correo@ejemplo.com"
+                        placeholder={localizeText(language, {
+                          es: 'tu-correo@ejemplo.com',
+                          en: 'your-email@example.com',
+                          fr: 'votre-email@exemple.com',
+                        })}
                         value={reviewForm.user_email}
                         onChange={(e) => setReviewForm({ ...reviewForm, user_email: e.target.value })}
                         className="bg-white text-xs h-9"
@@ -670,15 +1001,20 @@ export const ShuttlePage = () => {
 
                   <div>
                     <label className="block text-xs font-semibold text-slate-700 mb-1">
-                      {language === 'es' ? 'Tu Reseña o Comentario' : 'Your Review'} *
+                      {localizeText(language, {
+                        es: 'Tu Reseña o Comentario',
+                        en: 'Your Review',
+                        fr: 'Votre avis',
+                      })}{' '}
+                      *
                     </label>
                     <textarea
                       rows={3}
-                      placeholder={
-                        language === 'es'
-                          ? 'Cuéntanos cómo fue el viaje, la puntualidad del chofer, la comodidad del vehículo, etc...'
-                          : 'Tell us about the ride, punctuality, comfort, driver...'
-                      }
+                      placeholder={localizeText(language, {
+                        es: 'Cuéntanos cómo fue el viaje, la puntualidad del chofer, la comodidad del vehículo, etc...',
+                        en: 'Tell us about the ride, punctuality, comfort, driver...',
+                        fr: 'Racontez-nous le trajet, la ponctualité du chauffeur, le confort du véhicule...',
+                      })}
                       value={reviewForm.comment}
                       onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
                       required
@@ -694,7 +1030,7 @@ export const ShuttlePage = () => {
                       onClick={() => setShowReviewForm(false)}
                       className="text-xs"
                     >
-                      {language === 'es' ? 'Cancelar' : 'Cancel'}
+                      {localizeText(language, { es: 'Cancelar', en: 'Cancel', fr: 'Annuler' })}
                     </Button>
                     <Button
                       type="submit"
@@ -705,12 +1041,24 @@ export const ShuttlePage = () => {
                       {submittingReview ? (
                         <>
                           <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          <span>{language === 'es' ? 'Publicando...' : 'Publishing...'}</span>
+                          <span>
+                            {localizeText(language, {
+                              es: 'Publicando...',
+                              en: 'Publishing...',
+                              fr: 'Publication...',
+                            })}
+                          </span>
                         </>
                       ) : (
                         <>
                           <Send className="w-3.5 h-3.5" />
-                          <span>{language === 'es' ? 'Publicar Reseña' : 'Submit Review'}</span>
+                          <span>
+                            {localizeText(language, {
+                              es: 'Publicar Reseña',
+                              en: 'Submit Review',
+                              fr: "Publier l'avis",
+                            })}
+                          </span>
                         </>
                       )}
                     </Button>
@@ -743,9 +1091,13 @@ export const ShuttlePage = () => {
                     })}
                   </div>
                   <div className="text-xs text-slate-500 font-medium">
-                    {language === 'es' ? 'Basado en' : 'Based on'}{' '}
+                    {localizeText(language, { es: 'Basado en', en: 'Based on', fr: 'Basé sur' })}{' '}
                     <strong>{reviewStats?.reviewCount || reviews.length}</strong>{' '}
-                    {language === 'es' ? 'opiniones verificadas' : 'verified reviews'}
+                    {localizeText(language, {
+                      es: 'opiniones verificadas',
+                      en: 'verified reviews',
+                      fr: 'avis vérifiés',
+                    })}
                   </div>
                 </div>
 
@@ -780,9 +1132,20 @@ export const ShuttlePage = () => {
               {/* Lista de Reseñas de Clientes */}
               <div className="space-y-4 pt-2">
                 <h3 className="text-sm font-bold text-slate-900 flex items-center justify-between">
-                  <span>{language === 'es' ? 'Opiniones Recientes' : 'Recent Traveler Reviews'}</span>
+                  <span>
+                    {localizeText(language, {
+                      es: 'Opiniones Recientes',
+                      en: 'Recent Traveler Reviews',
+                      fr: 'Avis récents',
+                    })}
+                  </span>
                   <span className="text-xs font-normal text-slate-500">
-                    {reviews.length} {language === 'es' ? 'comentarios' : 'comments'}
+                    {reviews.length}{' '}
+                    {localizeText(language, {
+                      es: 'comentarios',
+                      en: 'comments',
+                      fr: 'commentaires',
+                    })}
                   </span>
                 </h3>
 
@@ -794,27 +1157,38 @@ export const ShuttlePage = () => {
                   <div className="text-center py-10 px-4 bg-slate-50/50 rounded-xl border border-dashed border-slate-200">
                     <Star className="w-8 h-8 text-amber-300 mx-auto mb-2" />
                     <p className="text-sm font-semibold text-slate-800">
-                      {language === 'es' ? 'Aún no hay reseñas registradas para esta ruta' : 'No reviews recorded for this route yet'}
+                      {localizeText(language, {
+                        es: 'Aún no hay reseñas registradas para esta ruta',
+                        en: 'No reviews recorded for this route yet',
+                        fr: 'Aucun avis enregistré pour cet itinéraire pour le moment',
+                      })}
                     </p>
                     <p className="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
-                      {language === 'es'
-                        ? '¿Viajaste con nosotros en este shuttle? Comparte tu opinión haciendo clic en "Escribir una Reseña".'
-                        : 'Did you travel with us on this route? Share your experience with other travelers!'}
+                      {localizeText(language, {
+                        es: '¿Viajaste con nosotros en este shuttle? Comparte tu opinión haciendo clic en "Escribir una Reseña".',
+                        en: 'Did you travel with us on this route? Share your experience with other travelers!',
+                        fr: 'Vous avez voyagé avec nous sur cette ligne ? Partagez votre expérience avec les autres voyageurs !',
+                      })}
                     </p>
                     <Button
                       size="sm"
                       onClick={() => setShowReviewForm(true)}
                       className="mt-4 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium"
                     >
-                      {language === 'es' ? 'Sé el primero en calificar' : 'Be the first to review'}
+                      {localizeText(language, {
+                        es: 'Sé el primero en calificar',
+                        en: 'Be the first to review',
+                        fr: 'Soyez le premier à donner votre avis',
+                      })}
                     </Button>
                   </div>
                 ) : (
                   <div className="divide-y divide-slate-100">
                     {reviews.map((rev) => {
                       const firstInitial = (rev.user_name || 'V').charAt(0).toUpperCase();
+                      const reviewLocale = language === 'es' ? 'es-ES' : language === 'fr' ? 'fr-FR' : 'en-US';
                       const dateStr = rev.created_at
-                        ? new Date(rev.created_at).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', {
+                        ? new Date(rev.created_at).toLocaleDateString(reviewLocale, {
                             year: 'numeric',
                             month: 'short',
                             day: 'numeric',
@@ -833,7 +1207,13 @@ export const ShuttlePage = () => {
                                   <span className="text-sm font-semibold text-slate-900">{rev.user_name}</span>
                                   <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 text-[10px] font-medium border border-emerald-200">
                                     <CheckCircle2 className="w-3 h-3 text-emerald-600" />
-                                    <span>{language === 'es' ? 'Viajero Verificado' : 'Verified Traveler'}</span>
+                                    <span>
+                                      {localizeText(language, {
+                                        es: 'Viajero Verificado',
+                                        en: 'Verified Traveler',
+                                        fr: 'Voyageur vérifié',
+                                      })}
+                                    </span>
                                   </span>
                                 </div>
                                 <span className="text-[11px] text-slate-400 block">{dateStr}</span>

@@ -2,22 +2,25 @@ import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { getSettings, sendTestEmail, DEFAULT_SETTINGS } from '../utils/mailer.js';
+import { requireAdmin } from '../middleware/auth.js';
+import { testMailLimiter } from '../middleware/rateLimiter.js';
+import { isValidEmail } from '../middleware/sanitizer.js';
 
 const router = express.Router();
 
-// GET /api/settings/public - Public contact and branding info
+// GET /api/settings/public - Public contact and branding info (Safe, no secrets)
 router.get('/public', async (req, res) => {
   try {
     const settings = await getSettings();
     const publicSettings = {
-      contact_email: settings.contact_email || 'info@trailexplorer.com',
-      contact_phone: settings.contact_phone || '+503 1234 5678',
-      contact_whatsapp: settings.contact_whatsapp || '+503 1234 5678',
+      contact_email: settings.contact_email || 'trailexplorersv@gmail.com',
+      contact_phone: settings.contact_phone || '+503 6988 4697',
+      contact_whatsapp: settings.contact_whatsapp || '+503 6988 4697',
       contact_address: settings.contact_address || 'San Salvador, El Salvador',
       contact_hours: settings.contact_hours || 'Lunes a Domingo: 24/7',
-      social_facebook: settings.social_facebook || '',
-      social_instagram: settings.social_instagram || '',
-      social_tiktok: settings.social_tiktok || '',
+      social_facebook: settings.social_facebook || 'https://www.facebook.com/share/19HEU96gE6/',
+      social_instagram: settings.social_instagram || 'https://instagram.com/trailexplorersv',
+      social_tiktok: settings.social_tiktok || 'https://tiktok.com/trail_explorersv',
       // Payment Gateways public configuration
       paypal_enabled: settings.paypal_enabled === 'true',
       paypal_client_id: settings.paypal_client_id || '',
@@ -31,22 +34,22 @@ router.get('/public', async (req, res) => {
     res.json(publicSettings);
   } catch (error) {
     console.error('Error fetching public settings:', error);
-    res.status(500).json({ error: 'Error al obtener información pública' });
+    res.status(500).json({ error: 'Error al obtener información pública.' });
   }
 });
 
-// GET /api/settings/db-status - Database connectivity diagnosis
-router.get('/db-status', async (req, res) => {
+// GET /api/settings/db-status - Database connectivity diagnosis (Admin only)
+router.get('/db-status', requireAdmin, async (req, res) => {
   try {
     const { getDbStatus } = await import('../db.js');
     res.json(getDbStatus());
   } catch (err) {
-    res.status(500).json({ error: 'Error al consultar estado de base de datos' });
+    res.status(500).json({ error: 'Error al consultar estado de base de datos.' });
   }
 });
 
-// GET /api/settings - Retrieve all settings
-router.get('/', async (req, res) => {
+// GET /api/settings - Retrieve all settings (Admin only)
+router.get('/', requireAdmin, async (req, res) => {
   try {
     const { getDbStatus } = await import('../db.js');
     const settings = await getSettings();
@@ -56,16 +59,16 @@ router.get('/', async (req, res) => {
     });
   } catch (error) {
     console.error('Error fetching settings:', error);
-    res.status(500).json({ error: 'Error al obtener la configuración' });
+    res.status(500).json({ error: 'Error al obtener la configuración.' });
   }
 });
 
-// POST /api/settings - Save / update settings
-router.post('/', async (req, res) => {
+// POST /api/settings - Save / update settings (Admin only)
+router.post('/', requireAdmin, async (req, res) => {
   try {
     const settingsData = req.body;
     if (typeof settingsData !== 'object' || settingsData === null) {
-      return res.status(400).json({ error: 'Datos de configuración inválidos' });
+      return res.status(400).json({ error: 'Datos de configuración inválidos.' });
     }
 
     for (const [key, value] of Object.entries(settingsData)) {
@@ -88,15 +91,15 @@ router.post('/', async (req, res) => {
     }
 
     const updatedSettings = await getSettings();
-    res.json({ message: 'Configuración guardada exitosamente', settings: updatedSettings });
+    res.json({ message: 'Configuración guardada exitosamente.', settings: updatedSettings });
   } catch (error) {
     console.error('Error saving settings:', error);
-    res.status(500).json({ error: error.message || 'Error al guardar la configuración' });
+    res.status(500).json({ error: error.message || 'Error al guardar la configuración.' });
   }
 });
 
-// POST /api/settings/test-smtp - Send test email (supports both Resend API and Nodemailer SMTP)
-router.post('/test-smtp', async (req, res) => {
+// POST /api/settings/test-smtp - Send test email (Admin only + Rate Limited)
+router.post('/test-smtp', requireAdmin, testMailLimiter, async (req, res) => {
   try {
     const savedSettings = await getSettings();
 
@@ -111,7 +114,7 @@ router.post('/test-smtp', async (req, res) => {
     let pass = (req.body.smtp_pass || savedSettings.smtp_pass || DEFAULT_SETTINGS.smtp_pass).trim();
     let from = (req.body.smtp_from || savedSettings.smtp_from || DEFAULT_SETTINGS.smtp_from).trim();
 
-    // Sanitize any legacy placeholder values
+    // Sanitize placeholder values
     if (user === 'smtp_account@gmail.com' || !user) {
       user = DEFAULT_SETTINGS.smtp_user;
     }
@@ -122,16 +125,16 @@ router.post('/test-smtp', async (req, res) => {
     const rawEmail = req.body.target_email || req.body.test_email || req.body.notification_email || user;
     const emailToSend = (rawEmail || '').split(',')[0].trim();
 
-    if (!emailToSend || !emailToSend.includes('@')) {
-      return res.status(400).json({ error: 'Debes ingresar un correo destinatario de prueba válido (ejemplo: tu-correo@gmail.com).' });
+    if (!isValidEmail(emailToSend)) {
+      return res.status(400).json({ error: 'Debes ingresar un correo destinatario de prueba válido.' });
     }
 
     if (provider === 'resend' && !resendApiKey) {
-      return res.status(400).json({ error: 'Debes ingresar tu Clave API de Resend (comienza con re_) para realizar la prueba.' });
+      return res.status(400).json({ error: 'Debes ingresar tu Clave API de Resend (re_) para realizar la prueba.' });
     }
 
     if (provider === 'brevo' && !brevoApiKey) {
-      return res.status(400).json({ error: 'Debes ingresar tu Clave API de Brevo (comienza con xkeysib-) para realizar la prueba.' });
+      return res.status(400).json({ error: 'Debes ingresar tu Clave API de Brevo (xkeysib-) para realizar la prueba.' });
     }
 
     const config = {
@@ -161,9 +164,7 @@ router.post('/test-smtp', async (req, res) => {
       errorMsg = `No se pudo encontrar el servidor SMTP (${req.body.smtp_host}). Verifica que el nombre del host sea correcto.`;
     }
 
-    res.status(400).json({
-      error: errorMsg,
-    });
+    res.status(400).json({ error: errorMsg });
   }
 });
 

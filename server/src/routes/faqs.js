@@ -1,6 +1,7 @@
 import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
+import { requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -14,15 +15,15 @@ router.get('/', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
   try {
-    const { question, question_en, answer, answer_en, category, order } = req.body;
+    const { question, question_en, question_fr, answer, answer_en, answer_fr, category, order } = req.body;
     const id = uuidv4();
     
     await prepare(`
-      INSERT INTO faqs (id, question, question_en, answer, answer_en, category, "order")
-      VALUES (?, ?, ?, ?, ?, ?, ?)
-    `).run(id, question, question_en, answer, answer_en, category, order || 0);
+      INSERT INTO faqs (id, question, question_en, question_fr, answer, answer_en, answer_fr, category, "order")
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, question, question_en, question_fr, answer, answer_en, answer_fr, category, order || 0);
     
     const faq = await prepare('SELECT * FROM faqs WHERE id = ?').get(id);
     res.status(201).json(faq);
@@ -32,14 +33,14 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAdmin, async (req, res) => {
   try {
-    const { question, question_en, answer, answer_en, category, order } = req.body;
+    const { question, question_en, question_fr, answer, answer_en, answer_fr, category, order } = req.body;
     
     await prepare(`
-      UPDATE faqs SET question = ?, question_en = ?, answer = ?, answer_en = ?, category = ?, "order" = ?
+      UPDATE faqs SET question = ?, question_en = ?, question_fr = ?, answer = ?, answer_en = ?, answer_fr = ?, category = ?, "order" = ?
       WHERE id = ?
-    `).run(question, question_en, answer, answer_en, category, order || 0, req.params.id);
+    `).run(question, question_en, question_fr, answer, answer_en, answer_fr, category, order || 0, req.params.id);
     
     const faq = await prepare('SELECT * FROM faqs WHERE id = ?').get(req.params.id);
     res.json(faq);
@@ -49,7 +50,7 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     await prepare('DELETE FROM faqs WHERE id = ?').run(req.params.id);
     res.status(204).send();

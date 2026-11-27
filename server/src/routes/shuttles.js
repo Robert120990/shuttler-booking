@@ -2,6 +2,7 @@ import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 import { generateShuttleImage, deleteShuttleImage } from '../utils/imageUtils.js';
+import { requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
@@ -11,8 +12,11 @@ function formatShuttle(s) {
   const isInvalidImg = !rawImg || rawImg.trim() === '' || rawImg.includes('placeholder');
   const fallbackImg = s.destination_image || s.origin_image || '/placeholder.jpg';
 
+  const isAvail = s.is_available !== 0 && s.is_available !== false && s.is_available !== '0';
+
   return {
     ...s,
+    is_available: isAvail,
     image_url: isInvalidImg ? fallbackImg : rawImg,
     origin_image: s.origin_image || null,
     destination_image: s.destination_image || null,
@@ -51,8 +55,15 @@ router.get('/featured', async (req, res) => {
       FROM shuttles s
       JOIN cities o ON s.origin_city_id = o.id
       JOIN cities d ON s.destination_city_id = d.id
+      JOIN countries co ON o.country_id = co.id
+      JOIN countries cd ON d.country_id = cd.id
+      WHERE (s.is_available IS NULL OR (s.is_available != 0 AND s.is_available != '0'))
+        AND (o.is_available IS NULL OR (o.is_available != 0 AND o.is_available != '0'))
+        AND (d.is_available IS NULL OR (d.is_available != 0 AND d.is_available != '0'))
+        AND (co.is_available IS NULL OR (co.is_available != 0 AND co.is_available != '0'))
+        AND (cd.is_available IS NULL OR (cd.is_available != 0 AND cd.is_available != '0'))
       ORDER BY s.rating DESC, s.review_count DESC
-      LIMIT 6
+      LIMIT 12
     `).all();
     res.json(shuttles.map(formatShuttle));
   } catch (error) {
@@ -73,7 +84,11 @@ router.get('/city/:citySlug', async (req, res) => {
       FROM shuttles s
       JOIN cities o ON s.origin_city_id = o.id
       JOIN cities d ON s.destination_city_id = d.id
+      JOIN countries cd ON d.country_id = cd.id
       WHERE s.origin_city_id = ?
+        AND (s.is_available IS NULL OR (s.is_available != 0 AND s.is_available != '0'))
+        AND (d.is_available IS NULL OR (d.is_available != 0 AND d.is_available != '0'))
+        AND (cd.is_available IS NULL OR (cd.is_available != 0 AND cd.is_available != '0'))
       ORDER BY s.created_at DESC
     `).all(city.id);
     
@@ -84,7 +99,11 @@ router.get('/city/:citySlug', async (req, res) => {
       FROM shuttles s
       JOIN cities o ON s.origin_city_id = o.id
       JOIN cities d ON s.destination_city_id = d.id
+      JOIN countries co ON o.country_id = co.id
       WHERE s.destination_city_id = ?
+        AND (s.is_available IS NULL OR (s.is_available != 0 AND s.is_available != '0'))
+        AND (o.is_available IS NULL OR (o.is_available != 0 AND o.is_available != '0'))
+        AND (co.is_available IS NULL OR (co.is_available != 0 AND co.is_available != '0'))
       ORDER BY s.created_at DESC
     `).all(city.id);
     
@@ -127,7 +146,7 @@ async function getFullShuttleById(id) {
   `).get(id);
 }
 
-router.post('/generate-fusion', async (req, res) => {
+router.post('/generate-fusion', requireAdmin, async (req, res) => {
   try {
     const { origin_city_id, destination_city_id, shuttle_id } = req.body;
     if (!origin_city_id || !destination_city_id) {
@@ -171,7 +190,7 @@ router.post('/generate-fusion', async (req, res) => {
   }
 });
 
-router.post('/regenerate-all-fusion', async (req, res) => {
+router.post('/regenerate-all-fusion', requireAdmin, async (req, res) => {
   try {
     const shuttles = await prepare(`
       SELECT s.id, s.name, s.image_url, s.origin_city_id, s.destination_city_id,
@@ -208,15 +227,16 @@ router.post('/regenerate-all-fusion', async (req, res) => {
   }
 });
 
-router.post('/', async (req, res) => {
+router.post('/', requireAdmin, async (req, res) => {
   try {
     const { 
       name, slug, origin_city_id, destination_city_id, price, duration_hours, 
       schedule, availability, availability_days, service_type, description, included, to_bring,
       luggage_policy, luggage_options, pickup_info, cancellation_policy, 
-      operator, pets_allowed, image_url, regenerate_image 
+      operator, pets_allowed, image_url, regenerate_image, is_available
     } = req.body;
     const id = uuidv4();
+    const resolvedAvailable = is_available !== undefined ? (is_available ? 1 : 0) : 1;
 
     let shuttleImageUrl = image_url;
     const shouldGenerate = regenerate_image !== false && (
@@ -246,13 +266,13 @@ router.post('/', async (req, res) => {
     const autoSlug = slug || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
     await prepare(`
-      INSERT INTO shuttles (id, name, slug, origin_city_id, destination_city_id, price, duration_hours, schedule, availability, availability_days, service_type, description, included, to_bring, luggage_policy, luggage_options, pickup_info, cancellation_policy, operator, pets_allowed, image_url)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO shuttles (id, name, slug, origin_city_id, destination_city_id, price, duration_hours, schedule, availability, availability_days, service_type, description, included, to_bring, luggage_policy, luggage_options, pickup_info, cancellation_policy, operator, pets_allowed, image_url, is_available)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, name, autoSlug, origin_city_id, destination_city_id, price, duration_hours, 
       schedule, availability || 'Every day', availability_days || '[0,1,2,3,4,5,6]', service_type, description, included, to_bring,
       luggage_policy, luggage_options || '[]', pickup_info, cancellation_policy, 
-      operator, pets_allowed ? 1 : 0, shuttleImageUrl
+      operator, pets_allowed ? 1 : 0, shuttleImageUrl, resolvedAvailable
     );
     
     const fullShuttle = await getFullShuttleById(id);
@@ -263,13 +283,13 @@ router.post('/', async (req, res) => {
   }
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', requireAdmin, async (req, res) => {
   try {
     const { 
       name, origin_city_id, destination_city_id, price, duration_hours, 
       schedule, availability, availability_days, service_type, description, included, to_bring,
       luggage_policy, luggage_options, pickup_info, cancellation_policy, 
-      operator, pets_allowed, image_url, regenerate_image 
+      operator, pets_allowed, image_url, regenerate_image, is_available
     } = req.body;
     
     const existingShuttle = await prepare('SELECT * FROM shuttles WHERE id = ?').get(req.params.id);
@@ -278,17 +298,12 @@ router.put('/:id', async (req, res) => {
     }
     
     let newImageUrl = image_url !== undefined && image_url !== '' ? image_url : existingShuttle.image_url;
+    const resolvedAvailable = is_available !== undefined ? (is_available ? 1 : 0) : null;
     
     // Check if origin or destination city was changed
     const citiesChanged = (origin_city_id && origin_city_id !== existingShuttle.origin_city_id) ||
                           (destination_city_id && destination_city_id !== existingShuttle.destination_city_id);
 
-    // Determine if we should generate / regenerate the fusion banner:
-    // 1) Explicitly requested: regenerate_image === true
-    // 2) Origin or destination city changed
-    // 3) Existing image is missing, empty, or placeholder
-    // 4) Existing image was only a single city photo (/images/cities/...) instead of a route fusion banner
-    // 5) If user didn't specify a custom image and existing image is not a /images/shuttles/ banner
     const shouldGenerate = origin_city_id && destination_city_id && (
       regenerate_image === true ||
       citiesChanged ||
@@ -309,7 +324,7 @@ router.put('/:id', async (req, res) => {
         }
         const targetFilename = existingShuttle.image_url && existingShuttle.image_url.includes('/images/shuttles/')
           ? path.basename(existingShuttle.image_url.split('?')[0])
-          : `shuttle-${id}.webp`;
+          : `shuttle-${req.params.id}.webp`;
         const generatedImage = await generateShuttleImage(
           originCity.image_url,
           destCity.image_url,
@@ -322,12 +337,14 @@ router.put('/:id', async (req, res) => {
     }
     
     await prepare(`
-      UPDATE shuttles SET name = ?, origin_city_id = ?, destination_city_id = ?, price = ?, duration_hours = ?, schedule = ?, availability = ?, availability_days = ?, service_type = ?, description = ?, included = ?, to_bring = ?, luggage_policy = ?, luggage_options = ?, pickup_info = ?, cancellation_policy = ?, operator = ?, pets_allowed = ?, image_url = ?
+      UPDATE shuttles 
+      SET name = ?, origin_city_id = ?, destination_city_id = ?, price = ?, duration_hours = ?, schedule = ?, availability = ?, availability_days = ?, service_type = ?, description = ?, included = ?, to_bring = ?, luggage_policy = ?, luggage_options = ?, pickup_info = ?, cancellation_policy = ?, operator = ?, pets_allowed = ?, image_url = ?,
+          is_available = COALESCE(?, is_available)
       WHERE id = ?
     `).run(
       name, origin_city_id, destination_city_id, price, duration_hours, schedule, availability || 'Every day', availability_days || '[0,1,2,3,4,5,6]', service_type, 
       description, included, to_bring, luggage_policy, luggage_options || '[]', 
-      pickup_info, cancellation_policy, operator, pets_allowed ? 1 : 0, newImageUrl, req.params.id
+      pickup_info, cancellation_policy, operator, pets_allowed ? 1 : 0, newImageUrl, resolvedAvailable, req.params.id
     );
     
     const fullShuttle = await getFullShuttleById(req.params.id);
@@ -338,7 +355,25 @@ router.put('/:id', async (req, res) => {
   }
 });
 
-router.delete('/:id', async (req, res) => {
+// PATCH /api/shuttles/:id/toggle-availability
+router.patch('/:id/toggle-availability', requireAdmin, async (req, res) => {
+  try {
+    const shuttle = await prepare('SELECT * FROM shuttles WHERE id = ?').get(req.params.id);
+    if (!shuttle) return res.status(404).json({ error: 'Shuttle not found' });
+    
+    const currentAvailable = shuttle.is_available !== 0 && shuttle.is_available !== false && shuttle.is_available !== '0';
+    const newStatus = currentAvailable ? 0 : 1;
+
+    await prepare('UPDATE shuttles SET is_available = ? WHERE id = ?').run(newStatus, req.params.id);
+    const updated = await getFullShuttleById(req.params.id);
+    res.json(formatShuttle(updated));
+  } catch (error) {
+    console.error('Error toggling shuttle availability:', error);
+    res.status(500).json({ error: 'Failed to toggle shuttle availability' });
+  }
+});
+
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     const shuttle = await prepare('SELECT image_url FROM shuttles WHERE id = ?').get(req.params.id);
     

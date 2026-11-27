@@ -18,6 +18,9 @@ import reviewsRoutes from './routes/reviews.js';
 import paymentsRoutes from './routes/payments.js';
 import { PUBLIC_URL, IMAGES_DIR, ensureDir } from './config.js';
 import { generateShuttleImage } from './utils/imageUtils.js';
+import { securityHeaders } from './middleware/securityHeaders.js';
+import { globalApiLimiter } from './middleware/rateLimiter.js';
+import { sanitizeRequestBody } from './middleware/sanitizer.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -57,8 +60,25 @@ function syncSeedImages() {
   copyDir(repoImages, IMAGES_DIR);
 }
 
+// Security Hardening: Disable X-Powered-By to prevent framework fingerprinting
+app.disable('x-powered-by');
+
+// Trust upstream reverse proxies (Nginx / Caddy / Cloudflare) for accurate protocol and client IP
+app.set('trust proxy', true);
+
+// Security Hardening: Apply protective HTTP headers (clickjacking, MIME-sniffing, XSS filter)
+app.use(securityHeaders);
+
 app.use(cors());
-app.use(express.json());
+
+// Security Hardening: Enforce 2MB request payload limit to prevent buffer exhaustion DoS
+app.use(express.json({ limit: '2mb' }));
+
+// Security Hardening: Deep recursive XSS and script stripping on request body
+app.use(sanitizeRequestBody);
+
+// Security Hardening: Global rate limiter shielding the API from scrapers and HTTP floods
+app.use('/api', globalApiLimiter);
 
 ensureDir(IMAGES_DIR);
 syncSeedImages();
@@ -200,10 +220,91 @@ app.get('/api/health', (req, res) => {
   res.json({ status: 'ok', timestamp: new Date().toISOString() });
 });
 
+function getRequestBaseUrl(req) {
+  const host = req.get('x-forwarded-host') || req.get('host') || 'trailexplorersv.com';
+  const rawProto = req.get('x-forwarded-proto') || req.protocol || 'https';
+  const protocol = String(rawProto).split(',')[0].trim();
+  return process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : `${protocol}://${host}`;
+}
+
+function isUnavailableEntity(row) {
+  if (!row) return true;
+  if (row.is_available === 0 || row.is_available === false || row.is_available === '0') {
+    return true;
+  }
+  const combined = `${row.description || ''} ${row.name || ''}`.toLowerCase();
+  return (
+    combined.includes('no disponible') ||
+    combined.includes('no se encuentra disponible') ||
+    combined.includes('not available') ||
+    combined.includes('unavailable') ||
+    combined.includes('non disponible') ||
+    combined.includes('indisponible') ||
+    combined.includes('no habilitado')
+  );
+}
+
+function extractLanguageFromServerPath(reqPath) {
+  const clean = reqPath ? (reqPath.startsWith('/') ? reqPath : `/${reqPath}`) : '/';
+  if (clean === '/en' || clean.startsWith('/en/')) {
+    return { lang: 'en', basePath: clean.replace(/^\/en(?=\/|$)/, '') || '/', hasEsPrefix: false };
+  }
+  if (clean === '/fr' || clean.startsWith('/fr/')) {
+    return { lang: 'fr', basePath: clean.replace(/^\/fr(?=\/|$)/, '') || '/', hasEsPrefix: false };
+  }
+  if (clean === '/es' || clean.startsWith('/es/')) {
+    return { lang: 'es', basePath: clean.replace(/^\/es(?=\/|$)/, '') || '/', hasEsPrefix: true };
+  }
+  return { lang: 'es', basePath: clean, hasEsPrefix: false };
+}
+
+function localizeServerPath(basePath, lang) {
+  const cleanBase = basePath && basePath !== '/' ? basePath.replace(/\/+$/, '') : '/';
+  if (lang === 'en') {
+    return cleanBase === '/' ? '/en' : `/en${cleanBase}`;
+  }
+  if (lang === 'fr') {
+    return cleanBase === '/' ? '/fr' : `/fr${cleanBase}`;
+  }
+  return cleanBase;
+}
+
+function formatIsoDate(value) {
+  if (value) {
+    const parsed = new Date(value);
+    if (!Number.isNaN(parsed.getTime())) {
+      return parsed.toISOString().split('T')[0];
+    }
+  }
+  return new Date().toISOString().split('T')[0];
+}
+
+function escapeXml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
+}
+
+function localizeRouteLabel(origin, destination, lang) {
+  if (lang === 'fr') return `${origin} à ${destination}`;
+  if (lang === 'es') return `${origin} a ${destination}`;
+  return `${origin} to ${destination}`;
+}
+
 app.get('/robots.txt', (req, res) => {
-  const host = req.get('host') || 'localhost:3001';
-  const protocol = req.get('x-forwarded-proto') || req.protocol || 'https';
-  const baseUrl = process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : `${protocol}://${host}`;
+  const baseUrl = getRequestBaseUrl(req);
 
   const robots = `User-agent: *
 Allow: /
@@ -249,35 +350,99 @@ app.get('/llms.txt', (req, res) => {
   res.status(404).send('Not found');
 });
 
-
 app.get('/sitemap.xml', async (req, res) => {
   try {
-    const countries = await prepare('SELECT slug, name FROM countries ORDER BY name').all();
-    const cities = await prepare('SELECT slug, name FROM cities ORDER BY name').all();
-    const shuttles = await prepare('SELECT slug, name FROM shuttles ORDER BY name').all();
+    const countries = await prepare('SELECT id, slug, name, description, is_available, created_at FROM countries ORDER BY name').all();
+    const cities = await prepare(`
+      SELECT c.id, c.slug, c.name, c.description, c.is_available, c.created_at,
+             co.is_available as country_is_available, co.description as country_description, co.name as country_name
+      FROM cities c
+      LEFT JOIN countries co ON c.country_id = co.id
+      ORDER BY c.name
+    `).all();
+    const shuttles = await prepare(`
+      SELECT s.slug, s.name, s.is_available, s.created_at,
+             o.is_available as origin_is_available, o.description as origin_description, o.name as origin_name,
+             d.is_available as dest_is_available, d.description as dest_description, d.name as dest_name,
+             co.is_available as origin_country_available, co.description as origin_country_desc, co.name as origin_country_name,
+             cd.is_available as dest_country_available, cd.description as dest_country_desc, cd.name as dest_country_name
+      FROM shuttles s
+      JOIN cities o ON s.origin_city_id = o.id
+      JOIN cities d ON s.destination_city_id = d.id
+      JOIN countries co ON o.country_id = co.id
+      JOIN countries cd ON d.country_id = cd.id
+      ORDER BY s.name
+    `).all();
 
-    const host = req.get('host') || 'localhost:3001';
-    const protocol = req.get('x-forwarded-proto') || req.protocol || 'https';
-    const baseUrl = process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : `${protocol}://${host}`;
+    const baseUrl = getRequestBaseUrl(req);
+    const todayIso = formatIsoDate(null);
+
+    const activeCountries = countries.filter((c) => !isUnavailableEntity(c));
+    const activeCities = cities.filter(
+      (c) =>
+        !isUnavailableEntity(c) &&
+        !isUnavailableEntity({
+          is_available: c.country_is_available,
+          description: c.country_description,
+          name: c.country_name,
+        })
+    );
+    const activeShuttles = shuttles.filter(
+      (s) =>
+        !isUnavailableEntity({ is_available: s.is_available, name: s.name }) &&
+        !isUnavailableEntity({ is_available: s.origin_is_available, description: s.origin_description, name: s.origin_name }) &&
+        !isUnavailableEntity({ is_available: s.dest_is_available, description: s.dest_description, name: s.dest_name }) &&
+        !isUnavailableEntity({ is_available: s.origin_country_available, description: s.origin_country_desc, name: s.origin_country_name }) &&
+        !isUnavailableEntity({ is_available: s.dest_country_available, description: s.dest_country_desc, name: s.dest_country_name })
+    );
+
+    const entries = [
+      { basePath: '/', changefreq: 'daily', priority: '1.0', lastmod: todayIso },
+      { basePath: '/about', changefreq: 'monthly', priority: '0.6', lastmod: todayIso },
+      { basePath: '/faqs', changefreq: 'monthly', priority: '0.6', lastmod: todayIso },
+      { basePath: '/contact', changefreq: 'monthly', priority: '0.6', lastmod: todayIso },
+      ...activeCountries.map((country) => ({
+        basePath: `/countries/${country.slug}`,
+        changefreq: 'weekly',
+        priority: '0.8',
+        lastmod: formatIsoDate(country.created_at),
+      })),
+      ...activeCities.map((city) => ({
+        basePath: `/cities/${city.slug}`,
+        changefreq: 'weekly',
+        priority: '0.8',
+        lastmod: formatIsoDate(city.created_at),
+      })),
+      ...activeShuttles.map((shuttle) => ({
+        basePath: `/shuttles/${shuttle.slug}`,
+        changefreq: 'weekly',
+        priority: '0.9',
+        lastmod: formatIsoDate(shuttle.created_at),
+      })),
+    ];
 
     let xml = '<?xml version="1.0" encoding="UTF-8"?>';
-    xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+    xml += '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">';
 
-    xml += `<url><loc>${baseUrl}/</loc><changefreq>daily</changefreq><priority>1.0</priority></url>`;
-    xml += `<url><loc>${baseUrl}/about</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>`;
-    xml += `<url><loc>${baseUrl}/faqs</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>`;
-    xml += `<url><loc>${baseUrl}/contact</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>`;
+    const langs = ['es', 'en', 'fr'];
+    for (const entry of entries) {
+      const esHref = escapeXml(`${baseUrl}${localizeServerPath(entry.basePath, 'es')}`);
+      const enHref = escapeXml(`${baseUrl}${localizeServerPath(entry.basePath, 'en')}`);
+      const frHref = escapeXml(`${baseUrl}${localizeServerPath(entry.basePath, 'fr')}`);
 
-    for (const country of countries) {
-      xml += `<url><loc>${baseUrl}/countries/${country.slug}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`;
-    }
-
-    for (const city of cities) {
-      xml += `<url><loc>${baseUrl}/cities/${city.slug}</loc><changefreq>weekly</changefreq><priority>0.8</priority></url>`;
-    }
-
-    for (const shuttle of shuttles) {
-      xml += `<url><loc>${baseUrl}/shuttles/${shuttle.slug}</loc><changefreq>weekly</changefreq><priority>0.9</priority></url>`;
+      for (const lang of langs) {
+        const locHref = lang === 'en' ? enHref : lang === 'fr' ? frHref : esHref;
+        xml += `<url>`;
+        xml += `<loc>${locHref}</loc>`;
+        xml += `<lastmod>${entry.lastmod}</lastmod>`;
+        xml += `<changefreq>${entry.changefreq}</changefreq>`;
+        xml += `<priority>${entry.priority}</priority>`;
+        xml += `<xhtml:link rel="alternate" hreflang="es" href="${esHref}" />`;
+        xml += `<xhtml:link rel="alternate" hreflang="en" href="${enHref}" />`;
+        xml += `<xhtml:link rel="alternate" hreflang="fr" href="${frHref}" />`;
+        xml += `<xhtml:link rel="alternate" hreflang="x-default" href="${esHref}" />`;
+        xml += `</url>`;
+      }
     }
 
     xml += '</urlset>';
@@ -291,7 +456,15 @@ app.get('/sitemap.xml', async (req, res) => {
 });
 
 const clientDistPath = process.env.CLIENT_DIST || path.join(__dirname, '../../client/dist');
-app.use(express.static(clientDistPath));
+app.use(express.static(clientDistPath, { index: false }));
+
+// Redirect /es and /es/* permanently to canonical unprefixed Spanish URLs
+app.get(['/es', '/es/*'], (req, res) => {
+  const { basePath } = extractLanguageFromServerPath(req.path);
+  const queryIdx = req.originalUrl.indexOf('?');
+  const queryString = queryIdx !== -1 ? req.originalUrl.slice(queryIdx) : '';
+  return res.redirect(301, `${basePath}${queryString}`);
+});
 
 app.get('*', async (req, res) => {
   if (req.path.startsWith('/api/') || req.path.startsWith('/images/')) {
@@ -306,78 +479,315 @@ app.get('*', async (req, res) => {
   try {
     let html = fs.readFileSync(indexPath, 'utf8');
 
-    const host = req.get('host') || 'localhost:3001';
-    const protocol = req.get('x-forwarded-proto') || req.protocol || 'https';
-    const baseUrl = process.env.PUBLIC_URL ? process.env.PUBLIC_URL.replace(/\/$/, '') : `${protocol}://${host}`;
-    const pageUrl = `${baseUrl}${req.originalUrl || req.path}`;
+    const baseUrl = getRequestBaseUrl(req);
+    const { lang, basePath } = extractLanguageFromServerPath(req.path);
+    const normalizedBase = basePath.length > 1 ? basePath.replace(/\/+$/, '') : '/';
 
-    let metaTitle = 'Trail Explorer - Shuttles y Transporte en Centroamérica';
-    let metaDesc = 'Reserva shuttles compartidos y traslados turísticos en Centroamérica. Rutas directas y seguras al mejor precio.';
-    let rawImg = '/logo.jpeg';
+    const esUrl = `${baseUrl}${localizeServerPath(normalizedBase, 'es')}`;
+    const enUrl = `${baseUrl}${localizeServerPath(normalizedBase, 'en')}`;
+    const frUrl = `${baseUrl}${localizeServerPath(normalizedBase, 'fr')}`;
+    const canonicalUrl = lang === 'en' ? enUrl : lang === 'fr' ? frUrl : esUrl;
 
-    const cleanPath = req.path.replace(/\/$/, '');
+    const ogLocaleMap = { es: 'es_ES', en: 'en_US', fr: 'fr_FR' };
+    const currentOgLocale = ogLocaleMap[lang] || 'es_ES';
+    const alternateOgLocales = Object.entries(ogLocaleMap)
+      .filter(([code]) => code !== lang)
+      .map(([, loc]) => loc);
 
-    // 1. Shuttles preview (/shuttles/:param)
-    const shuttleMatch = cleanPath.match(/^\/shuttles\/([^\/]+)$/);
-    if (shuttleMatch) {
+    let metaTitle =
+      lang === 'en'
+        ? 'Book Shuttles Across Central America | Trail Explorer SV'
+        : lang === 'fr'
+        ? 'Navettes et transport en Amérique centrale | Trail Explorer SV'
+        : 'Shuttles y Transporte en Centroamérica | Trail Explorer SV';
+    let metaDesc =
+      lang === 'en'
+        ? 'Book safe tourist shuttles and shared transfers across El Salvador, Guatemala, Honduras and Nicaragua. Door-to-door service, affordable rates and instant booking.'
+        : lang === 'fr'
+        ? 'Réservez des navettes touristiques sûres et transferts partagés entre le Salvador, le Guatemala, le Honduras et le Nicaragua. Service porte-à-porte et confirmation immédiate.'
+        : 'Reserva shuttles turísticos seguros y traslados compartidos entre El Salvador, Guatemala, Honduras y Nicaragua. Servicio puerta a puerta, tarifas accesibles y confirmación inmediata.';
+    let rawImg = '/hero-central-america.jpg';
+    let ogType = 'website';
+    let httpStatus = 200;
+    let isNoindex = false;
+    const jsonLdSchemas = [];
+    let crawlableBodyHtml = '';
+
+    const staticMeta = {
+      '/faqs': {
+        title: {
+          es: 'Preguntas Frecuentes | Trail Explorer SV',
+          en: 'Frequently Asked Questions | Trail Explorer SV',
+          fr: 'Foire aux questions | Trail Explorer SV',
+        },
+        desc: {
+          es: 'Encuentra respuestas sobre reservas de shuttles, equipaje, cruce de fronteras, pagos y cancelaciones.',
+          en: 'Find answers about shuttle bookings, luggage policies, border crossings, payments, and cancellations.',
+          fr: 'Trouvez des réponses sur les réservations de navettes, bagages, passages frontaliers, paiements et annulations.',
+        },
+      },
+      '/about': {
+        title: {
+          es: 'Sobre Nosotros | Trail Explorer SV',
+          en: 'About Us | Trail Explorer SV',
+          fr: 'À propos de nous | Trail Explorer SV',
+        },
+        desc: {
+          es: 'Trail Explorer SV es tu socio de confianza para reservar shuttles, traslados y transporte en Centroamérica desde 2011.',
+          en: 'Trail Explorer SV is your trusted partner for booking shuttles, transfers, and transportation across Central America since 2011.',
+          fr: "Trail Explorer SV est votre partenaire de confiance pour réserver des navettes et transports à travers l'Amérique centrale depuis 2011.",
+        },
+      },
+      '/contact': {
+        title: {
+          es: 'Contáctanos | Trail Explorer SV',
+          en: 'Contact Us | Trail Explorer SV',
+          fr: 'Contactez-nous | Trail Explorer SV',
+        },
+        desc: {
+          es: '¿Tienes preguntas sobre reservar un shuttle? Nuestro equipo está disponible 24/7 en español, inglés y francés.',
+          en: 'Have questions about booking a shuttle? Our team is here to help 24/7 in English, Spanish, and French.',
+          fr: 'Vous avez une question sur la réservation d’une navette ? Notre équipe vous accompagne 24/7 en français, espagnol et anglais.',
+        },
+      },
+      '/terms': {
+        title: {
+          es: 'Términos y Condiciones | Trail Explorer SV',
+          en: 'Terms & Conditions | Trail Explorer SV',
+          fr: 'Conditions générales | Trail Explorer SV',
+        },
+        desc: {
+          es: 'Consulta los términos y condiciones de uso de Trail Explorer SV.',
+          en: 'Read the terms and conditions for using Trail Explorer SV.',
+          fr: 'Consultez les conditions générales d’utilisation de Trail Explorer SV.',
+        },
+      },
+      '/privacy': {
+        title: {
+          es: 'Política de Privacidad | Trail Explorer SV',
+          en: 'Privacy Policy | Trail Explorer SV',
+          fr: 'Politique de confidentialité | Trail Explorer SV',
+        },
+        desc: {
+          es: 'Conoce cómo Trail Explorer SV protege y gestiona tu información personal.',
+          en: 'Understand how Trail Explorer SV collects, uses, and protects your personal information.',
+          fr: 'Découvrez comment Trail Explorer SV protège vos données personnelles.',
+        },
+      },
+      '/cookies': {
+        title: {
+          es: 'Política de Cookies | Trail Explorer SV',
+          en: 'Cookie Policy | Trail Explorer SV',
+          fr: 'Politique relative aux cookies | Trail Explorer SV',
+        },
+        desc: {
+          es: 'Información sobre el uso de cookies en Trail Explorer SV.',
+          en: 'Learn how Trail Explorer SV uses cookies.',
+          fr: 'Découvrez comment Trail Explorer SV utilise les cookies.',
+        },
+      },
+    };
+
+    const isNonIndexedAppRoute =
+      normalizedBase === '/login' ||
+      normalizedBase === '/register' ||
+      normalizedBase === '/admin' ||
+      normalizedBase.startsWith('/admin/');
+
+    const shuttleMatch = normalizedBase.match(/^\/shuttles\/([^\/]+)$/);
+    const cityMatch = normalizedBase.match(/^\/cities\/([^\/]+)$/);
+    const countryMatch = normalizedBase.match(/^\/countries\/([^\/]+)$/);
+
+    if (isNonIndexedAppRoute) {
+      isNoindex = true;
+      metaTitle = 'Trail Explorer SV';
+    } else if (normalizedBase === '/' || normalizedBase === '/search') {
+      jsonLdSchemas.push(
+        {
+          '@context': 'https://schema.org',
+          '@type': 'WebSite',
+          name: 'Trail Explorer SV',
+          alternateName: 'Trail Explorer',
+          url: canonicalUrl,
+          potentialAction: {
+            '@type': 'SearchAction',
+            target: `${baseUrl}${localizeServerPath('/search', lang)}?q={search_term_string}`,
+            'query-input': 'required name=search_term_string',
+          },
+        },
+        {
+          '@context': 'https://schema.org',
+          '@type': 'TravelAgency',
+          name: 'Trail Explorer SV',
+          image: `${baseUrl}/logo.jpeg`,
+          url: canonicalUrl,
+          telephone: '+503 6988 4697',
+          email: 'trailexplorersv@gmail.com',
+          priceRange: '$$',
+          address: {
+            '@type': 'PostalAddress',
+            addressLocality: 'San Salvador',
+            addressCountry: 'SV',
+          },
+          areaServed: ['El Salvador', 'Guatemala', 'Honduras', 'Nicaragua', 'Costa Rica'],
+        }
+      );
+      crawlableBodyHtml = `<main><h1>${escapeHtml(metaTitle)}</h1><p>${escapeHtml(metaDesc)}</p></main>`;
+    } else if (staticMeta[normalizedBase]) {
+      metaTitle = staticMeta[normalizedBase].title[lang] || staticMeta[normalizedBase].title.es;
+      metaDesc = staticMeta[normalizedBase].desc[lang] || staticMeta[normalizedBase].desc.es;
+      crawlableBodyHtml = `<main><h1>${escapeHtml(metaTitle)}</h1><p>${escapeHtml(metaDesc)}</p></main>`;
+    } else if (shuttleMatch) {
       const shuttleParam = shuttleMatch[1];
-      try {
-        const s = await prepare(`
-          SELECT s.*,
-                 o.name as origin_name, o.image_url as origin_image,
-                 d.name as destination_name, d.image_url as destination_image
-          FROM shuttles s
-          JOIN cities o ON s.origin_city_id = o.id
-          JOIN cities d ON s.destination_city_id = d.id
-          WHERE s.id = ? OR s.slug = ?
-        `).get(shuttleParam, shuttleParam);
+      const s = await prepare(`
+        SELECT s.*,
+               o.name as origin_name, o.slug as origin_slug, o.image_url as origin_image,
+               d.name as destination_name, d.slug as destination_slug, d.image_url as destination_image
+        FROM shuttles s
+        JOIN cities o ON s.origin_city_id = o.id
+        JOIN cities d ON s.destination_city_id = d.id
+        WHERE s.id = ? OR s.slug = ?
+      `).get(shuttleParam, shuttleParam);
 
-        if (s) {
-          metaTitle = `Shuttle ${s.origin_name} a ${s.destination_name} | Trail Explorer`;
-          metaDesc = `Viaja cómodo y seguro de ${s.origin_name} a ${s.destination_name} por solo $${s.price} USD. Salidas programadas con aire acondicionado. Reserva en línea con confirmación inmediata.`;
-          rawImg = s.image_url || s.destination_image || s.origin_image || '/logo.jpeg';
-        }
-      } catch (err) {
-        console.error('Error querying shuttle for OpenGraph:', err);
+      if (!s) {
+        httpStatus = 404;
+        isNoindex = true;
+        metaTitle = '404 - Shuttle Not Found | Trail Explorer SV';
+      } else {
+        const routeLabel = localizeRouteLabel(s.origin_name, s.destination_name, lang);
+        metaTitle =
+          lang === 'en'
+            ? `${routeLabel} Shuttle | From $${s.price} USD | Trail Explorer SV`
+            : lang === 'fr'
+            ? `Navette ${routeLabel} | Dès $${s.price} USD | Trail Explorer SV`
+            : `Shuttle ${routeLabel} | Desde $${s.price} USD | Trail Explorer SV`;
+        metaDesc =
+          lang === 'en'
+            ? `Book a safe shuttle from ${s.origin_name} to ${s.destination_name} from $${s.price} USD (${s.duration_hours}h). Door-to-door pickup and instant confirmation.`
+            : lang === 'fr'
+            ? `Réservez votre navette de ${s.origin_name} à ${s.destination_name} dès $${s.price} USD (${s.duration_hours}h). Prise en charge porte-à-porte et confirmation immédiate.`
+            : `Viaja cómodo y seguro de ${s.origin_name} a ${s.destination_name} desde $${s.price} USD (${s.duration_hours}h). Recogida puerta a puerta y confirmación inmediata.`;
+        rawImg = s.image_url || s.destination_image || s.origin_image || '/logo.jpeg';
+        ogType = 'product';
+
+        const isShuttlePaused = s.is_available === 0 || s.is_available === false || s.is_available === '0';
+        const reviewCount = Number(s.review_count) || 0;
+        const productSchema = {
+          '@context': 'https://schema.org',
+          '@type': 'Product',
+          name: `${routeLabel} Shuttle`,
+          description: metaDesc,
+          sku: `shuttle-${s.slug}`,
+          brand: { '@type': 'Organization', name: s.operator || 'Trail Explorer SV' },
+          ...(reviewCount > 0
+            ? {
+                aggregateRating: {
+                  '@type': 'AggregateRating',
+                  ratingValue: Number(s.rating) || 5.0,
+                  reviewCount,
+                },
+              }
+            : {}),
+          offers: {
+            '@type': 'Offer',
+            price: Number(s.price),
+            priceCurrency: 'USD',
+            availability: isShuttlePaused ? 'https://schema.org/OutOfStock' : 'https://schema.org/InStock',
+            url: canonicalUrl,
+          },
+        };
+        const breadcrumbSchema = {
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Trail Explorer SV', item: `${baseUrl}${localizeServerPath('/', lang)}` },
+            { '@type': 'ListItem', position: 2, name: s.origin_name, item: `${baseUrl}${localizeServerPath(`/cities/${s.origin_slug}`, lang)}` },
+            { '@type': 'ListItem', position: 3, name: routeLabel, item: canonicalUrl },
+          ],
+        };
+        jsonLdSchemas.push(productSchema, breadcrumbSchema);
+        crawlableBodyHtml = `<main><h1>${escapeHtml(routeLabel)}</h1><p>${escapeHtml(metaDesc)}</p></main>`;
       }
-    }
-
-    // 2. Cities preview (/cities/:slug)
-    const cityMatch = cleanPath.match(/^\/cities\/([^\/]+)$/);
-    if (cityMatch) {
+    } else if (cityMatch) {
       const citySlug = cityMatch[1];
-      try {
-        const c = await prepare(`
-          SELECT c.*, co.name as country_name
-          FROM cities c
-          LEFT JOIN countries co ON c.country_id = co.id
-          WHERE c.slug = ?
-        `).get(citySlug);
+      const c = await prepare(`
+        SELECT c.*, co.name as country_name, co.slug as country_slug
+        FROM cities c
+        LEFT JOIN countries co ON c.country_id = co.id
+        WHERE c.slug = ?
+      `).get(citySlug);
 
-        if (c) {
-          metaTitle = `Shuttles y Transporte hacia ${c.name}${c.country_name ? `, ${c.country_name}` : ''} | Trail Explorer`;
-          metaDesc = c.description || `Explora todas las rutas de shuttle, horarios y precios desde o hacia ${c.name}. Reserva tu viaje seguro en Centroamérica.`;
-          rawImg = c.image_url || '/logo.jpeg';
-        }
-      } catch (err) {
-        console.error('Error querying city for OpenGraph:', err);
+      if (!c) {
+        httpStatus = 404;
+        isNoindex = true;
+        metaTitle = '404 - City Not Found | Trail Explorer SV';
+      } else {
+        metaTitle =
+          lang === 'en'
+            ? `Shuttles to and from ${c.name} | Trail Explorer SV`
+            : lang === 'fr'
+            ? `Navettes et transferts vers ${c.name} | Trail Explorer SV`
+            : `Shuttles y Transporte hacia ${c.name}${c.country_name ? `, ${c.country_name}` : ''} | Trail Explorer SV`;
+        metaDesc =
+          c.description ||
+          (lang === 'en'
+            ? `Explore all daily shuttle routes, schedules and prices to or from ${c.name}.`
+            : lang === 'fr'
+            ? `Découvrez toutes les navettes quotidiennes, horaires et tarifs au départ ou à destination de ${c.name}.`
+            : `Explora todas las rutas de shuttle, horarios y precios desde o hacia ${c.name}. Reserva tu viaje seguro en Centroamérica.`);
+        rawImg = c.image_url || '/logo.jpeg';
+        jsonLdSchemas.push({
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Trail Explorer SV', item: `${baseUrl}${localizeServerPath('/', lang)}` },
+            ...(c.country_slug
+              ? [{ '@type': 'ListItem', position: 2, name: c.country_name, item: `${baseUrl}${localizeServerPath(`/countries/${c.country_slug}`, lang)}` }]
+              : []),
+            { '@type': 'ListItem', position: c.country_slug ? 3 : 2, name: c.name, item: canonicalUrl },
+          ],
+        });
+        crawlableBodyHtml = `<main><h1>${escapeHtml(c.name)}</h1><p>${escapeHtml(metaDesc)}</p></main>`;
       }
-    }
-
-    // 3. Countries preview (/countries/:slug)
-    const countryMatch = cleanPath.match(/^\/countries\/([^\/]+)$/);
-    if (countryMatch) {
+    } else if (countryMatch) {
       const countrySlug = countryMatch[1];
-      try {
-        const co = await prepare(`SELECT * FROM countries WHERE slug = ?`).get(countrySlug);
-        if (co) {
-          metaTitle = `Shuttles y Rutas Turísticas en ${co.name} | Trail Explorer`;
-          metaDesc = co.description || `Encuentra las mejores conexiones de shuttle y transporte turístico en ${co.name}. Reserva fácil y rápido.`;
-          rawImg = co.image_url || '/logo.jpeg';
+      const co = await prepare(`SELECT * FROM countries WHERE slug = ?`).get(countrySlug);
+      if (!co) {
+        httpStatus = 404;
+        isNoindex = true;
+        metaTitle = '404 - Country Not Found | Trail Explorer SV';
+      } else {
+        if (isUnavailableEntity(co)) {
+          isNoindex = true;
         }
-      } catch (err) {
-        console.error('Error querying country for OpenGraph:', err);
+        metaTitle =
+          lang === 'en'
+            ? `Shuttles & Transfers in ${co.name} | Trail Explorer SV`
+            : lang === 'fr'
+            ? `Navettes et transferts : ${co.name} | Trail Explorer SV`
+            : `Shuttles y Rutas Turísticas en ${co.name} | Trail Explorer SV`;
+        metaDesc =
+          co.description ||
+          (lang === 'en'
+            ? `Find the best shuttle connections and tourist transport in ${co.name}.`
+            : lang === 'fr'
+            ? `Trouvez les meilleures liaisons de navettes et transports touristiques pour ${co.name}.`
+            : `Encuentra las mejores conexiones de shuttle y transporte turístico en ${co.name}. Reserva fácil y rápido.`);
+        rawImg = co.image_url || '/logo.jpeg';
+        jsonLdSchemas.push({
+          '@context': 'https://schema.org',
+          '@type': 'BreadcrumbList',
+          itemListElement: [
+            { '@type': 'ListItem', position: 1, name: 'Trail Explorer SV', item: `${baseUrl}${localizeServerPath('/', lang)}` },
+            { '@type': 'ListItem', position: 2, name: co.name, item: canonicalUrl },
+          ],
+        });
+        crawlableBodyHtml = `<main><h1>${escapeHtml(co.name)}</h1><p>${escapeHtml(metaDesc)}</p></main>`;
       }
+    } else {
+      httpStatus = 404;
+      isNoindex = true;
+      metaTitle = '404 - Page Not Found | Trail Explorer SV';
     }
 
     // Ensure image is absolute URL
@@ -386,50 +796,62 @@ app.get('*', async (req, res) => {
       metaImage = `${baseUrl}${metaImage.startsWith('/') ? '' : '/'}${metaImage}`;
     }
 
-    // Escape special HTML chars in metadata
-    const escapeHtml = (str) => String(str || '')
-      .replace(/&/g, '&amp;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;');
-
     const safeTitle = escapeHtml(metaTitle);
     const safeDesc = escapeHtml(metaDesc);
     const safeImage = escapeHtml(metaImage);
-    const safeUrl = escapeHtml(pageUrl);
+    const safeCanonical = escapeHtml(canonicalUrl);
+    const safeEsUrl = escapeHtml(esUrl);
+    const safeEnUrl = escapeHtml(enUrl);
+    const safeFrUrl = escapeHtml(frUrl);
+
+    // Update <html lang="...">
+    html = html.replace(/<html\s+lang="[^"]*"/i, `<html lang="${lang}"`);
 
     // Replace <title> and description meta
     html = html.replace(/<title>.*?<\/title>/i, `<title>${safeTitle}</title>`);
     html = html.replace(/<meta\s+name="description"\s+content=".*?"\s*\/?>/i, `<meta name="description" content="${safeDesc}" />`);
 
-    // Build OpenGraph & Twitter tags
-    const ogTags = `
-    <!-- Dynamic OpenGraph & Social Media Meta Tags -->
-    <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="Trail Explorer" />
+    const jsonLdScripts = jsonLdSchemas
+      .map((schema) => `<script type="application/ld+json">${JSON.stringify(schema)}</script>`)
+      .join('\n    ');
+
+    const alternateLocaleMeta = alternateOgLocales
+      .map((alt) => `<meta property="og:locale:alternate" content="${alt}" />`)
+      .join('\n    ');
+
+    // Build SEO, hreflang, OpenGraph & Twitter tags
+    const seoTags = `
+    <!-- Dynamic SEO, Canonical, Hreflang & Social Media Meta Tags -->
+    <meta name="robots" content="${isNoindex ? 'noindex, nofollow' : 'index, follow'}" />
+    <link rel="canonical" href="${safeCanonical}" />
+    <link rel="alternate" hreflang="es" href="${safeEsUrl}" />
+    <link rel="alternate" hreflang="en" href="${safeEnUrl}" />
+    <link rel="alternate" hreflang="fr" href="${safeFrUrl}" />
+    <link rel="alternate" hreflang="x-default" href="${safeEsUrl}" />
+    <meta property="og:type" content="${ogType}" />
+    <meta property="og:site_name" content="Trail Explorer SV" />
     <meta property="og:title" content="${safeTitle}" />
     <meta property="og:description" content="${safeDesc}" />
     <meta property="og:image" content="${safeImage}" />
-    <meta property="og:url" content="${safeUrl}" />
-    <meta property="og:locale" content="es_ES" />
+    <meta property="og:url" content="${safeCanonical}" />
+    <meta property="og:locale" content="${currentOgLocale}" />
+    ${alternateLocaleMeta}
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${safeTitle}" />
     <meta name="twitter:description" content="${safeDesc}" />
     <meta name="twitter:image" content="${safeImage}" />
+    ${jsonLdScripts}
 `;
 
     // Inject before </head>
-    html = html.replace('</head>', `${ogTags}\n  </head>`);
+    html = html.replace('</head>', `${seoTags}\n  </head>`);
 
-    // Ensure crawlers and SEO scanners see a clean H1 even before React mounts
-    html = html.replace(
-      '<div id="root">',
-      `<div id="root">\n      <h1 class="sr-only" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0;">${safeTitle}</h1>`
-    );
+    // Replace initial #root fallback cleanly (React mounts over it without leaving duplicate H1s)
+    if (crawlableBodyHtml) {
+      html = html.replace(/<div id="root">[\s\S]*?<\/div>/i, `<div id="root">${crawlableBodyHtml}</div>`);
+    }
 
-    res.header('Content-Type', 'text/html; charset=utf-8');
-    res.send(html);
+    res.status(httpStatus).header('Content-Type', 'text/html; charset=utf-8').send(html);
   } catch (error) {
     console.error('Error serving dynamic HTML:', error);
     res.sendFile(indexPath);

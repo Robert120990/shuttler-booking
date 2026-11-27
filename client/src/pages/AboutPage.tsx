@@ -35,8 +35,8 @@ export const AboutPage = () => {
             '@type': 'LocalBusiness',
             name: 'Trail Explorer',
             description: 'Shuttle booking platform across Central America',
-            telephone: '+503 1234 5678',
-            email: 'info@trailexplorer.com',
+            telephone: '+503 6988 4697',
+            email: 'trailexplorersv@gmail.com',
             address: {
               '@type': 'PostalAddress',
               addressLocality: 'San Salvador',

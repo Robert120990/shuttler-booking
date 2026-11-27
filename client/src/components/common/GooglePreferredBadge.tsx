@@ -64,7 +64,7 @@ export const GooglePreferredBadge: React.FC<GooglePreferredBadgeProps> = ({
       ? import.meta.env.VITE_SITE_URL.replace(/^https?:\/\//, '').replace(/\/.*$/, '')
       : typeof window !== 'undefined'
       ? window.location.hostname
-      : 'trailexplorer.com');
+      : 'trailexplorersv.com');
 
   // Official Google Search deeplink for Preferred Sources
   const preferredUrl = `https://www.google.com/preferences/source?q=${encodeURIComponent(rawDomain)}`;

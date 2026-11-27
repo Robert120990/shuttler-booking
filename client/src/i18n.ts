@@ -3,6 +3,115 @@ import { initReactI18next } from 'react-i18next';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 
+export type SupportedLanguage = 'es' | 'en' | 'fr';
+
+const SUPPORTED_LANGUAGES: readonly SupportedLanguage[] = ['es', 'en', 'fr'];
+const NON_LOCALIZED_PREFIXES = ['/admin', '/login', '/register', '/api', '/images'];
+
+export function isNonLocalizedPath(pathname: string): boolean {
+  const normalized = pathname.startsWith('/') ? pathname : `/${pathname}`;
+  return NON_LOCALIZED_PREFIXES.some(
+    (prefix) => normalized === prefix || normalized.startsWith(`${prefix}/`)
+  );
+}
+
+export function extractLanguageFromPath(pathname: string): {
+  lang: SupportedLanguage;
+  basePath: string;
+  hasPrefix: boolean;
+} {
+  const normalized = pathname ? (pathname.startsWith('/') ? pathname : `/${pathname}`) : '/';
+
+  if (normalized === '/en' || normalized.startsWith('/en/')) {
+    return {
+      lang: 'en',
+      basePath: normalized.replace(/^\/en(?=\/|$)/, '') || '/',
+      hasPrefix: true,
+    };
+  }
+  if (normalized === '/fr' || normalized.startsWith('/fr/')) {
+    return {
+      lang: 'fr',
+      basePath: normalized.replace(/^\/fr(?=\/|$)/, '') || '/',
+      hasPrefix: true,
+    };
+  }
+  if (normalized === '/es' || normalized.startsWith('/es/')) {
+    return {
+      lang: 'es',
+      basePath: normalized.replace(/^\/es(?=\/|$)/, '') || '/',
+      hasPrefix: true,
+    };
+  }
+  return {
+    lang: 'es',
+    basePath: normalized,
+    hasPrefix: false,
+  };
+}
+
+export function localizePath(path: string, lang: string): string {
+  if (!path) return lang === 'en' ? '/en' : lang === 'fr' ? '/fr' : '/';
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+
+  const match = path.match(/^([^?#]*)(\?[^#]*)?(#.*)?$/);
+  const rawPathname = match?.[1] || '/';
+  const search = match?.[2] || '';
+  const hash = match?.[3] || '';
+  const pathname = rawPathname.startsWith('/') ? rawPathname : `/${rawPathname}`;
+
+  if (isNonLocalizedPath(pathname)) {
+    return path;
+  }
+
+  const { basePath } = extractLanguageFromPath(pathname);
+  const localizedBase =
+    lang === 'en'
+      ? basePath === '/'
+        ? '/en'
+        : `/en${basePath}`
+      : lang === 'fr'
+      ? basePath === '/'
+        ? '/fr'
+        : `/fr${basePath}`
+      : basePath;
+
+  return `${localizedBase}${search}${hash}`;
+}
+
+export function localizeText(
+  lang: string,
+  texts: { es: string; en: string; fr: string }
+): string {
+  if (lang === 'es') return texts.es;
+  if (lang === 'fr') return texts.fr;
+  return texts.en;
+}
+
+function getInitialLanguage(): SupportedLanguage {
+  if (typeof window !== 'undefined') {
+    const pathname = window.location?.pathname || '/';
+    if (!isNonLocalizedPath(pathname)) {
+      return extractLanguageFromPath(pathname).lang;
+    }
+    try {
+      if (window.localStorage) {
+        const raw = window.localStorage.getItem('language-storage');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          const persistedLang = parsed?.state?.language;
+          if (SUPPORTED_LANGUAGES.includes(persistedLang)) {
+            return persistedLang;
+          }
+        }
+      }
+    } catch {
+      // Ignore storage access or JSON parse errors
+    }
+  }
+  return 'es';
+}
+
 export const resources = {
   en: {
     translation: {
@@ -16,8 +125,8 @@ export const resources = {
         logout: 'Logout',
       },
       home: {
-        title: 'Explore Central America',
-        subtitle: 'Book shuttles, transfers and transportation across 8 countries. Your adventure starts with a single booking.',
+        title: 'Explore Central America with Trail Explorer',
+        subtitle: 'Book safe tourist shuttles, shared transfers and reliable transportation between El Salvador, Guatemala, Honduras and Nicaragua. Door-to-door service and 24/7 support.',
         searchRoutes: 'Search Routes',
         exploreCostaRica: 'Explore Costa Rica',
         countries: 'Countries',
@@ -175,6 +284,7 @@ export const resources = {
         confirmPassword: 'Confirm Password',
         fullName: 'Full Name',
         loginButton: 'Sign In',
+        signIn: 'Sign In',
         registerButton: 'Sign Up',
         welcomeBack: 'Welcome back',
         signInSubtitle: 'Sign in to your account to continue',
@@ -319,7 +429,7 @@ export const resources = {
         officeLocation: 'Office Location',
         email: 'Email',
         phone: 'Phone',
-        responseTime: 'Average response time: under 2 hours. We respond in English and Spanish.',
+        responseTime: 'Average response time: under 2 hours. We respond in English, Spanish, and French.',
         sendMessage: 'Send us a message',
         name: 'Name',
         message: 'Message',
@@ -346,8 +456,8 @@ export const resources = {
         logout: 'Cerrar Sesión',
       },
       home: {
-        title: 'Explora Centroamérica',
-        subtitle: 'Reserva shuttles, traslados y transporte en 8 países. Tu aventura comienza con una sola reserva.',
+        title: 'Explora Centroamérica con Trail Explorer',
+        subtitle: 'Reserva shuttles turísticos seguros y traslados compartidos entre El Salvador, Guatemala, Honduras y Nicaragua. Servicio puerta a puerta y soporte 24/7.',
         searchRoutes: 'Buscar Rutas',
         exploreCostaRica: 'Explorar Costa Rica',
         countries: 'Países',
@@ -505,6 +615,7 @@ export const resources = {
         confirmPassword: 'Confirmar Contraseña',
         fullName: 'Nombre Completo',
         loginButton: 'Iniciar Sesión',
+        signIn: 'Iniciar Sesión',
         registerButton: 'Registrarse',
         welcomeBack: 'Bienvenido de nuevo',
         signInSubtitle: 'Inicia sesión en tu cuenta para continuar',
@@ -649,7 +760,7 @@ export const resources = {
         officeLocation: 'Ubicación de Oficina',
         email: 'Correo Electrónico',
         phone: 'Teléfono',
-        responseTime: 'Tiempo promedio de respuesta: menos de 2 horas. Respondemos en español e inglés.',
+        responseTime: 'Tiempo promedio de respuesta: menos de 2 horas. Respondemos en español, inglés y francés.',
         sendMessage: 'Envíanos un mensaje',
         name: 'Nombre',
         message: 'Mensaje',
@@ -664,6 +775,337 @@ export const resources = {
       },
     },
   },
+  fr: {
+    translation: {
+      nav: {
+        home: 'Accueil',
+        countries: 'Destinations',
+        about: 'À propos',
+        faqs: 'FAQ',
+        login: 'Connexion',
+        dashboard: 'Tableau de bord',
+        logout: 'Déconnexion',
+      },
+      home: {
+        title: "Explorez l'Amérique centrale avec Trail Explorer",
+        subtitle: 'Réservez des navettes touristiques sûres, des transferts partagés et un transport fiable entre le Salvador, le Guatemala, le Honduras et le Nicaragua. Service porte-à-porte et support 24/7.',
+        searchRoutes: 'Rechercher des itinéraires',
+        exploreCostaRica: 'Explorer le Costa Rica',
+        countries: 'Pays',
+        countriesSubtitle: 'Explorez nos destinations à travers l’Amérique centrale',
+        topRoutes: 'Itinéraires les mieux notés',
+        topRoutesSubtitle: 'Navettes populaires réservées par les voyageurs',
+        whyBook: 'Pourquoi réserver avec nous ?',
+        whyBookSubtitle: 'Tout ce dont vous avez besoin pour un voyage sans stress',
+        easyPlanning: 'Planification facile',
+        easyPlanningDesc: 'Modifiez facilement vos dates et horaires ou changez de service.',
+        securePayments: 'Paiements sécurisés',
+        securePaymentsDesc: 'Choisissez parmi une variété de modes de paiement sécurisés.',
+        flexibleOptions: 'Options flexibles',
+        flexibleOptionsDesc: 'Cartes de crédit/débit et portefeuilles numériques acceptés.',
+        support247: 'Support 24/7',
+        support247Desc: 'Contactez-nous à tout moment par chat ou par e-mail.',
+        readyToExplore: 'Prêt à explorer ?',
+        readyToExploreSubtitle: 'Trouvez et réservez votre itinéraire en quelques minutes. Votre prochaine aventure est à portée de clic.',
+        startSearching: 'Commencer la recherche',
+        viewShuttles: 'Voir les navettes',
+        explore: 'Explorer',
+        swipeMore: 'Faites glisser pour voir plus de destinations',
+        viewDetailsAndBook: 'Voir les détails et réserver',
+      },
+      country: {
+        destinationInCA: 'Destination en Amérique centrale',
+        destinationsFrom: 'Destinations depuis : {{country}}',
+        destinationsTo: 'Destinations vers : {{country}}',
+        mainCities: 'Villes principales',
+        routesFrom: 'Itinéraires et destinations au départ de : {{country}}',
+        routesFromSubtitle: 'Navettes quotidiennes locales et internationales au départ de : {{country}}',
+        routesAvailable: '{{count}} itinéraires disponibles',
+        noDepartures: 'Aucun départ prévu pour le moment',
+        noDeparturesDesc: 'Nous ajouterons bientôt de nouveaux itinéraires pour {{country}}.',
+        routesTo: 'Itinéraires et navettes à destination de : {{country}}',
+        routesToSubtitle: 'Liaisons depuis d’autres pays et villes à destination de : {{country}}',
+        arrivalRoutes: "{{count}} itinéraires d'arrivée",
+        noArrivals: 'Aucune arrivée prévue pour le moment',
+        noArrivalsDesc: 'Nous ajouterons bientôt de nouveaux itinéraires vers {{country}}.',
+        topDestinations: 'Principales destinations : {{country}}',
+        topDestinationsSubtitle: 'Villes et sites touristiques les plus visités',
+        viewShuttles: 'Voir les navettes',
+        notFound: 'Pays introuvable',
+        notFoundDesc: "La destination demandée n'est pas disponible.",
+        backToHome: "Retour à l'accueil",
+      },
+      city: {
+        departureShuttles: 'Navettes au départ',
+        arrivalShuttles: "Navettes à l'arrivée",
+        bookNow: 'Réserver',
+        noShuttles: 'Aucune navette disponible pour cette ville pour le moment.',
+        notFound: 'Ville introuvable',
+        notFoundDesc: "Essayez de sélectionner un pays depuis la page d'accueil.",
+        backToHome: "Retour à l'accueil",
+      },
+      shuttle: {
+        bookThisShuttle: 'Réserver cette navette',
+        perPerson: '/personne',
+        localService: 'Service local',
+        internationalService: 'Service international',
+        hours: 'heures',
+        tripDuration: 'de trajet',
+        everyDay: 'Tous les jours',
+        whatsIncluded: 'Ce qui est inclus',
+        whatToBring: 'À apporter',
+        luggagePolicy: 'Politique de bagages',
+        extraLuggageOptions: 'Options de bagages supplémentaires',
+        extraLuggage: 'Bagage supplémentaire',
+        pickupInformation: 'Informations de prise en charge',
+        pets: 'Animaux',
+        petsAllowed: 'Animaux acceptés (en cage de transport)',
+        petsNotAllowed: 'Animaux non admis',
+        cancellationPolicy: "Politique d'annulation",
+        operatedBy: 'Opéré par',
+        reserveNow: 'Réserver maintenant',
+        selectDate: 'Sélectionner une date',
+        chooseDate: 'Choisissez une date',
+        pickupLocation: 'Lieu de prise en charge',
+        enterHotel: 'Saisissez un hôtel ou une adresse',
+        dropoffLocation: 'Lieu de dépose',
+        numberOfSeats: 'Nombre de places',
+        subtotal: 'Sous-total',
+        total: 'Total',
+        completeBooking: 'Finaliser la réservation',
+        demoMode: 'Mode démo - aucun paiement ne sera traité',
+        processing: 'Traitement en cours...',
+        bookingSuccess: 'Réservation envoyée avec succès ! Vous recevrez bientôt un e-mail de confirmation.',
+        bookingError: 'Une erreur est survenue lors du traitement de votre réservation. Veuillez réessayer.',
+        from: 'À partir de',
+        bookNow: 'Réserver',
+      },
+      bookingModal: {
+        title: 'Réserver une navette',
+        ratePerPerson: 'Tarif par personne',
+        tripDuration: 'de trajet',
+        tripDate: 'Date du voyage',
+        selectDate: 'Sélectionnez une date disponible',
+        bookerName: 'Nom complet du réservataire',
+        passengerNamePlaceholder: 'Prénom et Nom',
+        phone: 'Téléphone / WhatsApp',
+        email: 'Adresse e-mail',
+        pickupPerson: 'Personne à prendre en charge au départ',
+        pickupPersonPlaceholder: 'Nom de la personne à prendre en charge',
+        pickupPersonDifferent: '⚠️ Une autre personne a été indiquée pour la prise en charge.',
+        pickupPersonDefault: '✓ Par défaut, la personne qui effectue la réservation sera prise en charge.',
+        useSameName: '↺ Utiliser le nom du réservataire',
+        pickupLocation: 'Lieu de prise en charge (Auberge / Hôtel au départ)',
+        dropoffLocation: 'Lieu de dépose (Auberge / Hôtel à destination)',
+        enterCustomAddress: '✍️ Saisir une autre adresse',
+        chooseFromList: '🏢 Choisir dans la liste',
+        loadingHostels: 'Chargement des auberges de la ville...',
+        loadingDestHostels: 'Chargement des auberges de destination...',
+        selectPickupHostel: 'Sélectionnez votre auberge ou hôtel de prise en charge...',
+        selectDropoffHostel: 'Sélectionnez votre auberge ou hôtel de dépose...',
+        otherCustomHotel: '✍️ Autre hôtel / Adresse personnalisée...',
+        customPickupPlaceholder: "Nom exact de l'hôtel ou adresse de prise en charge",
+        customDropoffPlaceholder: "Nom exact de l'hôtel ou adresse de destination",
+        passengersCount: 'Nombre de passagers',
+        extraLuggage: 'Bagage supplémentaire',
+        addExtraLuggage: '+ Ajouter un bagage supplémentaire',
+        selectLuggageType: 'Sélectionnez le type de bagage',
+        summary: 'Résumé du paiement',
+        passengers: 'passager(s)',
+        totalToPay: 'Total à payer',
+        confirmBooking: 'Confirmer la réservation',
+        submitting: 'Traitement en cours...',
+        pickupRequired: 'Veuillez sélectionner ou saisir un lieu de prise en charge (auberge/hôtel).',
+        dropoffRequired: 'Veuillez sélectionner ou saisir un lieu de destination (auberge/hôtel).',
+        bookingSuccess: 'Réservation envoyée avec succès ! Vous recevrez bientôt un e-mail de confirmation.',
+      },
+      footer: {
+        tagline: "Votre aventure commence par une simple réservation. Réservez des navettes, transferts et circuits à travers l'Amérique centrale.",
+        followUs: 'Suivez-nous :',
+        explore: 'Explorer',
+        support: 'Support',
+        contact: 'Contact',
+        rights: 'Tous droits réservés.',
+        allRightsReserved: 'Tous droits réservés.',
+        faqs: 'FAQ',
+        terms: 'Conditions générales',
+        privacy: 'Politique de confidentialité',
+        cookies: 'Politique relative aux cookies',
+        contactUs: 'Contactez-nous',
+      },
+      googlePreferred: {
+        buttonText: 'Ajouter comme source préférée sur Google',
+        cardTitle: 'Retrouvez-nous sur Google Search',
+        cardDesc: 'Ajoutez-nous à vos sources de confiance pour découvrir nos navettes, itinéraires et guides de voyage directement dans Google Search et les aperçus IA.',
+        tooltip: 'Suivre sur Google Search et AI Overviews',
+      },
+      auth: {
+        login: 'Connexion',
+        email: 'E-mail',
+        password: 'Mot de passe',
+        confirmPassword: 'Confirmer le mot de passe',
+        fullName: 'Nom complet',
+        loginButton: 'Se connecter',
+        signIn: 'Se connecter',
+        registerButton: "S'inscrire",
+        welcomeBack: 'Bon retour',
+        signInSubtitle: 'Connectez-vous à votre compte pour continuer',
+        createAccount: 'Créer un compte',
+        registerSubtitle: 'Inscrivez-vous pour réserver votre prochaine aventure',
+        noAccount: "Vous n'avez pas de compte ? Inscrivez-vous",
+        haveAccount: 'Vous avez déjà un compte ? Connectez-vous',
+        fillAllFields: 'Veuillez remplir tous les champs',
+        passwordsDoNotMatch: 'Les mots de passe ne correspondent pas',
+        passwordMinLength: 'Le mot de passe doit contenir au moins 6 caractères',
+        invalidCredentials: 'Identifiants invalides',
+        registrationFailed: "Échec de l'inscription. Veuillez réessayer.",
+        logout: 'Déconnexion',
+      },
+      about: {
+        title: 'À propos de nous',
+        metaDescription: "Trail Explorer est votre partenaire de confiance pour réserver des navettes, transferts et transports à travers l'Amérique centrale depuis 2011. Nous connectons les voyageurs à des opérateurs locaux fiables.",
+        heroTitle: 'À propos de Trail Explorer',
+        heroSubtitle: "Votre partenaire de confiance pour réserver des navettes, transferts et transports à travers l'Amérique centrale depuis 2011.",
+        storyTitle: 'Notre histoire',
+        storyP1: "Trail Explorer a été fondée avec une mission simple : rendre les déplacements en Amérique centrale faciles et accessibles. Ce qui a commencé comme un petit service local de navettes est devenu une plateforme complète reliant les voyageurs à travers 8 pays.",
+        storyP2: "Nous collaborons avec des opérateurs locaux de confiance pour offrir des services de transport sûrs, fiables et confortables. Que vous voyagiez entre villes d'un même pays ou traversiez des frontières, nous avons ce qu'il vous faut.",
+        storyP3: 'Notre équipe se consacre à offrir un excellent service client et à rendre votre expérience de voyage aussi fluide que possible.',
+        safetyFirst: "La sécurité d'abord",
+        safetyDesc: 'Opérateurs vérifiés et inspections régulières des véhicules',
+        doorToDoor: 'Porte-à-porte',
+        doorDesc: "Prise en charge et dépose à l'hôtel sur la plupart des itinéraires",
+        support247: 'Support 24/7',
+        supportDesc: 'Assistance 24 heures sur 24 pour les voyageurs',
+        easyBooking: 'Réservation facile',
+        easyBookingDesc: 'Réservation en ligne simple et paiement sécurisé',
+      },
+      notFound: {
+        title: 'Page introuvable',
+        heading: 'Page introuvable',
+        desc: "La page que vous recherchez n'existe pas ou a été déplacée. Remettons-vous en route.",
+        backToHome: "Retour à l'accueil",
+      },
+      legal: {
+        lastUpdated: 'Dernière mise à jour : Janvier 2026',
+        termsTitle: 'Conditions générales',
+        termsMeta: 'Consultez les conditions générales d’utilisation de la plateforme de réservation de navettes Trail Explorer.',
+        termsSection1Title: '1. Acceptation des conditions',
+        termsSection1Desc: "En accédant au site web de Trail Explorer et en l'utilisant, vous acceptez d'être lié par les présentes Conditions générales. Si vous n'acceptez pas ces conditions, veuillez ne pas utiliser nos services.",
+        termsSection2Title: '2. Services de réservation',
+        termsSection2Desc: "Trail Explorer agit en tant que plateforme de réservation reliant les voyageurs aux prestataires de services de transport en Amérique centrale. Nous facilitons le processus de réservation mais ne sommes pas le prestataire direct des services de transport. Tous les services sont soumis à disponibilité et confirmation.",
+        termsSection3Title: '3. Tarifs et paiement',
+        termsSection3Desc: 'Tous les tarifs sont indiqués en dollars américains (USD) et par personne, sauf indication contraire. Le paiement intégral est requis lors de la réservation. Nous acceptons les principales cartes de crédit et de débit, Apple Pay, Google Pay et PayPal.',
+        termsSection4Title: '4. Annulations et remboursements',
+        termsSection4Desc: "Les annulations effectuées au moins 24 heures avant le départ peuvent donner droit à un remboursement sous 3 à 5 jours ouvrables. Les annulations tardives (moins de 24 heures avant le départ) ne sont pas remboursées.",
+        termsSection5Title: '5. Responsabilités du voyageur',
+        termsSection5Desc: "Les voyageurs sont responsables de détenir des documents de voyage valides, y compris un passeport valide au moins six mois pour les trajets internationaux. Les voyageurs doivent se présenter à l'heure aux points de prise en charge.",
+        termsSection6Title: '6. Limitation de responsabilité',
+        termsSection6Desc: "Trail Explorer n'est pas responsable des retards, annulations ou perturbations causés par la météo, l'état des routes, les fermetures de frontières ou les actions de prestataires tiers.",
+        privacyTitle: 'Politique de confidentialité',
+        privacyMeta: 'Découvrez comment Trail Explorer collecte, utilise et protège vos données personnelles.',
+        privacySection1Title: '1. Informations que nous collectons',
+        privacySection1Desc: 'Nous collectons les informations que vous fournissez directement, notamment votre nom, votre adresse e-mail, votre numéro de téléphone ainsi que vos lieux de prise en charge et de dépose lors d’une réservation.',
+        privacySection2Title: '2. Utilisation de vos informations',
+        privacySection2Desc: 'Nous utilisons vos informations pour traiter les réservations, envoyer des confirmations et mises à jour, assurer le support client et communiquer avec les prestataires de services en votre nom.',
+        privacySection3Title: '3. Partage des informations',
+        privacySection3Desc: 'Nous partageons vos coordonnées et lieux de prise en charge/dépose avec les opérateurs de transport assurant votre service. Nous ne vendons pas vos données personnelles.',
+        privacySection4Title: '4. Sécurité des données',
+        privacySection4Desc: "Nous mettons en œuvre des mesures de sécurité conformes aux normes de l'industrie pour protéger vos données personnelles contre tout accès, modification, divulgation ou destruction non autorisés.",
+        cookiesTitle: 'Politique relative aux cookies',
+        cookiesMeta: 'Découvrez comment Trail Explorer utilise les cookies et technologies similaires pour améliorer votre expérience de navigation.',
+        cookiesSection1Title: '1. Que sont les cookies ?',
+        cookiesSection1Desc: 'Les cookies sont de petits fichiers texte stockés sur votre appareil lorsque vous visitez un site web. Ils permettent aux sites de mémoriser vos préférences et de comprendre comment vous interagissez avec le site.',
+        cookiesSection2Title: '2. Comment nous utilisons les cookies',
+        cookiesSection2Desc: 'Nous utilisons des cookies essentiels au bon fonctionnement de la plateforme, des cookies de préférence pour mémoriser votre choix de langue et des cookies analytiques pour améliorer nos services.',
+        cookiesSection3Title: '3. Gestion des cookies',
+        cookiesSection3Desc: 'Vous pouvez contrôler et supprimer les cookies via les paramètres de votre navigateur. La plupart des navigateurs permettent de bloquer les cookies, mais cela peut affecter le fonctionnement de notre plateforme.',
+      },
+      admin: {
+        dashboard: 'Tableau de bord',
+        welcome: 'Bon retour ! Voici ce qui se passe.',
+        countries: 'Pays',
+        cities: 'Villes',
+        shuttles: 'Navettes',
+        bookings: 'Réservations',
+        faqs: 'FAQ',
+        manageCountries: 'Gérer les pays et destinations',
+        manageCities: 'Gérer les villes et lieux',
+        manageShuttles: 'Gérer les itinéraires et services de navette',
+        manageBookings: 'Gérer toutes les réservations',
+        manageFaqs: 'Gérer la foire aux questions',
+        addCountry: 'Ajouter un pays',
+        editCountry: 'Modifier le pays',
+        countryName: 'Nom du pays',
+        slug: 'Slug',
+        description: 'Description',
+        imageUrl: "URL de l'image",
+        save: 'Enregistrer',
+        cancel: 'Annuler',
+        addCity: 'Ajouter une ville',
+        editCity: 'Modifier la ville',
+        cityName: 'Nom de la ville',
+        selectCountry: 'Sélectionner un pays',
+        addShuttle: 'Ajouter une navette',
+        editShuttle: 'Modifier la navette',
+        shuttleName: 'Nom de la navette',
+        originCity: 'Ville de départ',
+        destinationCity: "Ville d'arrivée",
+        price: 'Prix',
+        duration: 'Durée (heures)',
+        schedule: 'Horaires',
+        serviceType: 'Type de service',
+        local: 'Local',
+        international: 'International',
+        addFaq: 'Ajouter une FAQ',
+        editFaq: 'Modifier la FAQ',
+        question: 'Question',
+        answer: 'Réponse',
+        category: 'Catégorie',
+        search: 'Rechercher...',
+        allCountries: 'Tous les pays',
+        allTypes: 'Tous les types',
+        allStatuses: 'Tous les statuts',
+        pending: 'En attente',
+        confirmed: 'Confirmée',
+        completed: 'Terminée',
+        cancelled: 'Annulée',
+        recentBookings: 'Réservations récentes',
+        topRoutes: 'Itinéraires principaux',
+        viewAll: 'Tout voir',
+        noResults: 'Aucun résultat trouvé',
+      },
+      common: {
+        backToHome: "Retour à l'accueil",
+        notFound: 'Introuvable',
+        loading: 'Chargement...',
+        delete: 'Supprimer',
+        edit: 'Modifier',
+        deleteConfirm: 'Êtes-vous sûr de vouloir supprimer ceci ?',
+        deleteError: 'Erreur lors de la suppression. Veuillez réessayer.',
+        saveError: "Erreur lors de l'enregistrement. Veuillez réessayer.",
+      },
+      contact: {
+        title: 'Contactez-nous',
+        subtitle: 'Vous avez une question sur la réservation d’une navette ou besoin de conseils de voyage ? Notre équipe est là pour vous aider 24/7.',
+        getInTouch: 'Entrer en contact',
+        officeLocation: 'Adresse du bureau',
+        email: 'E-mail',
+        phone: 'Téléphone',
+        responseTime: 'Temps de réponse moyen : moins de 2 heures. Nous répondons en français, espagnol et anglais.',
+        sendMessage: 'Envoyez-nous un message',
+        name: 'Nom',
+        message: 'Message',
+        send: 'Envoyer le message',
+        thankYou: 'Merci ! Votre message a été envoyé.',
+      },
+      faqs: {
+        title: 'Foire aux questions',
+        subtitle: 'Trouvez des réponses aux questions fréquentes sur nos services',
+        stillHaveQuestions: "Vous avez encore des questions ?",
+        contactUs: 'Contactez-nous',
+      },
+    },
+  },
 };
 
 interface LanguageState {
@@ -671,10 +1113,12 @@ interface LanguageState {
   setLanguage: (lang: string) => void;
 }
 
+const initialLanguage = getInitialLanguage();
+
 export const useLanguageStore = create<LanguageState>()(
   persist(
     (set) => ({
-      language: 'es',
+      language: initialLanguage,
       setLanguage: (lang) => {
         i18n.changeLanguage(lang);
         set({ language: lang });
@@ -688,7 +1132,7 @@ export const useLanguageStore = create<LanguageState>()(
 
 i18n.use(initReactI18next).init({
   resources,
-  lng: 'es',
+  lng: initialLanguage,
   fallbackLng: 'es',
   interpolation: {
     escapeValue: false,

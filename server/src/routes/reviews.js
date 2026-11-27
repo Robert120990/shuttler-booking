@@ -1,6 +1,9 @@
 import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
+import { requireAdmin } from '../middleware/auth.js';
+import { reviewLimiter } from '../middleware/rateLimiter.js';
+import { stripHtml, isValidEmail } from '../middleware/sanitizer.js';
 
 const router = express.Router();
 
@@ -97,7 +100,7 @@ router.get('/shuttle/:shuttleId', async (req, res) => {
  * POST /api/reviews/shuttle/:shuttleId
  * Allows travelers/customers to submit a new review for a shuttle
  */
-router.post('/shuttle/:shuttleId', async (req, res) => {
+router.post('/shuttle/:shuttleId', reviewLimiter, async (req, res) => {
   try {
     const { shuttleId } = req.params;
     const { user_name, user_email, rating, comment } = req.body;
@@ -111,8 +114,8 @@ router.post('/shuttle/:shuttleId', async (req, res) => {
       return res.status(404).json({ error: 'Ruta no encontrada' });
     }
 
-    const cleanName = (user_name || '').trim();
-    const cleanComment = (comment || '').trim();
+    const cleanName = typeof user_name === 'string' ? stripHtml(user_name).slice(0, 80) : '';
+    const cleanComment = typeof comment === 'string' ? stripHtml(comment).slice(0, 1000) : '';
     const numRating = Number(rating);
 
     if (!cleanName) {
@@ -172,7 +175,7 @@ router.post('/shuttle/:shuttleId', async (req, res) => {
  * GET /api/reviews
  * Admin: list all reviews with optional shuttle and rating filters
  */
-router.get('/', async (req, res) => {
+router.get('/', requireAdmin, async (req, res) => {
   try {
     const { shuttle_id, rating, status } = req.query;
 
@@ -246,7 +249,7 @@ router.get('/', async (req, res) => {
  * POST /api/reviews/admin
  * Admin: manually add a review (for reviews collected via WhatsApp, TripAdvisor, etc.)
  */
-router.post('/admin', async (req, res) => {
+router.post('/admin', requireAdmin, async (req, res) => {
   try {
     const { shuttle_id, user_name, user_email, rating, comment } = req.body;
 
@@ -295,7 +298,7 @@ router.post('/admin', async (req, res) => {
  * PATCH /api/reviews/:id/status
  * Admin: toggle review status between 'approved' and 'hidden'
  */
-router.patch('/:id/status', async (req, res) => {
+router.patch('/:id/status', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const { status } = req.body;
@@ -323,7 +326,7 @@ router.patch('/:id/status', async (req, res) => {
  * DELETE /api/reviews/:id
  * Admin: delete a review
  */
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', requireAdmin, async (req, res) => {
   try {
     const { id } = req.params;
     const review = await prepare(`SELECT * FROM reviews WHERE id = ?`).get(id);

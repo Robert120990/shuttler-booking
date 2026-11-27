@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/Card';
 import { SEO } from '../components/seo/SEO';
-import { useLanguageStore } from '../i18n';
+import { useLanguageStore, localizePath } from '../i18n';
 
 const FAQ_DATA_EN = [
   {
@@ -75,11 +75,82 @@ const FAQ_DATA_ES = [
   },
 ];
 
+const FAQ_DATA_FR = [
+  {
+    category: 'Réservations',
+    questions: [
+      {
+        q: 'Comment puis-je réserver un service ?',
+        a: 'Pour réserver un service, cliquez sur le bouton « Réserver » sur notre site web. Sélectionnez une date disponible, une heure de départ, indiquez vos adresses et le nombre de places, puis procédez à la confirmation.',
+      },
+      {
+        q: 'Puis-je réserver plusieurs places en une seule fois ?',
+        a: 'Oui, vous pouvez sélectionner le nombre de places souhaité lors du remplissage du formulaire de réservation sur notre site.',
+      },
+      {
+        q: 'Puis-je choisir mes lieux de prise en charge et de dépose ?',
+        a: 'Oui, lors de la réservation, vous pouvez saisir ou sélectionner votre hôtel, auberge ou adresse de prise en charge et de destination.',
+      },
+    ],
+  },
+  {
+    category: 'Paiements',
+    questions: [
+      {
+        q: 'Quels modes de paiement sont acceptés ?',
+        a: 'Nous acceptons les cartes de crédit et de débit Visa et Mastercard, ApplePay, GooglePay et PayPal.',
+      },
+      {
+        q: 'Puis-je payer en espèces ?',
+        a: 'Nous n’acceptons pas les paiements en espèces pour la confirmation initiale si le paiement en ligne est requis. Veuillez utiliser nos options de paiement disponibles.',
+      },
+      {
+        q: 'Y a-t-il des frais de traitement ?',
+        a: 'Les frais de traitement sont indiqués en toute transparence lors de la finalisation de votre réservation.',
+      },
+    ],
+  },
+  {
+    category: 'Annulations',
+    questions: [
+      {
+        q: "Quelle est votre politique d'annulation ?",
+        a: 'Vous pouvez annuler tout service à tout moment. Les annulations effectuées au moins 24 heures avant le départ sont éligibles à un remboursement sous 3 à 5 jours ouvrables.',
+      },
+      {
+        q: "Qu'en est-il des annulations de dernière minute ?",
+        a: 'Les annulations tardives (moins de 24 heures avant le départ) ne sont pas remboursées en raison de la réservation garantie du véhicule.',
+      },
+      {
+        q: 'Puis-je obtenir un avoir au lieu d’un remboursement ?',
+        a: 'Oui ! Au lieu d’un remboursement sur votre mode de paiement, vous pouvez recevoir le montant total en crédit boutique, valable un an.',
+      },
+    ],
+  },
+  {
+    category: 'Voyage et bagages',
+    questions: [
+      {
+        q: 'Quelle est la politique en matière de bagages ?',
+        a: 'Les bagages standards incluent un sac à dos ou une valise principale et un petit bagage à main par personne. Les objets volumineux comme les planches de surf nécessitent une option de bagage supplémentaire.',
+      },
+      {
+        q: 'Puis-je voyager avec mon animal de compagnie ?',
+        a: 'Les animaux ne sont pas admis sur les trajets internationaux en raison des réglementations migratoires. Sur les navettes nationales, les petits animaux en caisse de transport peuvent être autorisés.',
+      },
+      {
+        q: 'Quels documents sont nécessaires pour les trajets internationaux ?',
+        a: 'Tous les voyageurs doivent présenter les documents requis à chaque poste frontière, notamment un passeport valide au moins six mois.',
+      },
+    ],
+  },
+];
+
 export const FAQsPage = () => {
   const { t } = useTranslation();
   const { language } = useLanguageStore();
 
-  const faqData = language === 'es' ? FAQ_DATA_ES : FAQ_DATA_EN;
+  const faqData = language === 'es' ? FAQ_DATA_ES : language === 'fr' ? FAQ_DATA_FR : FAQ_DATA_EN;
   const flatFaqs = faqData.flatMap((section) => section.questions);
 
   const faqSchema = {
@@ -137,7 +208,7 @@ export const FAQsPage = () => {
 
         <div className="mt-12 text-center">
           <p className="text-slate-600 mb-4">{t('faqs.stillHaveQuestions')}</p>
-          <Link to="/contact" className="text-emerald-600 font-medium hover:underline">
+          <Link to={localizePath('/contact', language)} className="text-emerald-600 font-medium hover:underline">
             {t('faqs.contactUs')}
           </Link>
         </div>

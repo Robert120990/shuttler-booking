@@ -1,23 +1,13 @@
 import { useState, useRef, useEffect } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { Menu, X, Globe, ChevronDown, User, LogOut, Sun, Moon } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { useAuthStore } from '../../stores/authStore';
-import { useLanguageStore } from '../../i18n';
+import { useLanguageStore, localizeText, localizePath, isNonLocalizedPath } from '../../i18n';
 import { useThemeStore } from '../../stores/themeStore';
+import { useCountryStore } from '../../stores/countryStore';
 import { Button } from '../ui/Button';
 import { translateCountryName } from '../../utils/shuttleTranslator';
-
-const COUNTRIES = [
-  { name: 'México', slug: 'mexico' },
-  { name: 'Belice', slug: 'belize' },
-  { name: 'Guatemala', slug: 'guatemala' },
-  { name: 'El Salvador', slug: 'el-salvador' },
-  { name: 'Honduras', slug: 'honduras' },
-  { name: 'Nicaragua', slug: 'nicaragua' },
-  { name: 'Costa Rica', slug: 'costa-rica' },
-  { name: 'Panamá', slug: 'panama' },
-];
 
 export const Header = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -26,8 +16,16 @@ export const Header = () => {
   const { user, isAuthenticated, logout } = useAuthStore();
   const { language, setLanguage } = useLanguageStore();
   const { isDark, toggleTheme } = useThemeStore();
+  const { availableCountries, fetchCountries, initialized: countriesInitialized } = useCountryStore();
   const navigate = useNavigate();
+  const location = useLocation();
   const langDropdownRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!countriesInitialized) {
+      fetchCountries();
+    }
+  }, [countriesInitialized, fetchCountries]);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -49,7 +47,7 @@ export const Header = () => {
 
   const handleLogout = () => {
     logout();
-    navigate('/');
+    navigate(localizePath('/', language));
   };
 
   const [isScrolled, setIsScrolled] = useState(false);
@@ -65,6 +63,10 @@ export const Header = () => {
   const handleLanguageChange = (lang: string) => {
     setLanguage(lang);
     setLangOpen(false);
+    if (!isNonLocalizedPath(location.pathname)) {
+      const targetPath = localizePath(location.pathname, lang);
+      navigate(`${targetPath}${location.search}${location.hash}`);
+    }
   };
 
   return (
@@ -78,7 +80,7 @@ export const Header = () => {
       <nav className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
           <div className="flex items-center gap-8">
-            <Link to="/" className="flex items-center gap-2.5">
+            <Link to={localizePath('/', language)} className="flex items-center gap-2.5">
               <div className="bg-white p-1 rounded-lg shadow-sm border border-slate-200 dark:border-slate-700 flex items-center justify-center">
                 <img src="/logo.jpeg" alt="Trail Explorer" className="h-8 w-8 object-contain rounded-md" />
               </div>
@@ -93,10 +95,10 @@ export const Header = () => {
                 </button>
                 <div className="absolute top-full left-1/2 -translate-x-1/2 pt-2 opacity-0 invisible group-hover:opacity-100 group-hover:visible transition-all duration-200">
                   <div className="w-48 bg-white dark:bg-slate-800 rounded-lg shadow-xl border border-slate-200 dark:border-slate-700 py-2 min-w-40">
-                    {COUNTRIES.map((country) => (
+                    {availableCountries.map((country) => (
                       <Link
                         key={country.slug}
-                        to={`/countries/${country.slug}`}
+                        to={localizePath(`/countries/${country.slug}`, language)}
                         className="block px-4 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
                       >
                         {translateCountryName(country.name, language)}
@@ -105,10 +107,10 @@ export const Header = () => {
                   </div>
                 </div>
               </div>
-              <Link to="/faqs" className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
+              <Link to={localizePath('/faqs', language)} className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
                 {t('nav.faqs')}
               </Link>
-              <Link to="/about" className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
+              <Link to={localizePath('/about', language)} className="text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white transition-colors">
                 {t('nav.about')}
               </Link>
             </div>
@@ -147,6 +149,13 @@ export const Header = () => {
                     {language === 'es' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
                     Español
                   </button>
+                  <button
+                    onClick={() => handleLanguageChange('fr')}
+                    className={`w-full text-left px-4 py-2 text-sm flex items-center gap-2 ${language === 'fr' ? 'text-emerald-600 dark:text-emerald-400 font-medium bg-emerald-50 dark:bg-emerald-900/20' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'}`}
+                  >
+                    {language === 'fr' && <span className="w-2 h-2 rounded-full bg-emerald-500" />}
+                    Français
+                  </button>
                 </div>
               )}
             </div>
@@ -182,10 +191,10 @@ export const Header = () => {
           <div className="md:hidden py-4 border-t border-slate-200 dark:border-slate-700">
             <div className="space-y-1">
               <div className="px-2 py-1 text-sm font-medium text-slate-400">{t('nav.countries')}</div>
-              {COUNTRIES.map((country) => (
+              {availableCountries.map((country) => (
                 <Link
                   key={country.slug}
-                  to={`/countries/${country.slug}`}
+                  to={localizePath(`/countries/${country.slug}`, language)}
                   className="block px-4 py-2 text-sm text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800"
                   onClick={() => setMobileMenuOpen(false)}
                 >
@@ -194,8 +203,10 @@ export const Header = () => {
               ))}
               <div className="border-t border-slate-200 dark:border-slate-700 my-2" />
               <div className="px-4 py-2">
-                <div className="text-sm font-medium text-slate-400 mb-2">Language</div>
-                <div className="flex gap-2">
+                <div className="text-sm font-medium text-slate-400 mb-2">
+                  {localizeText(language, { es: 'Idioma', en: 'Language', fr: 'Langue' })}
+                </div>
+                <div className="flex flex-wrap gap-2">
                   <button
                     onClick={() => handleLanguageChange('en')}
                     className={`px-3 py-1 rounded text-sm ${language === 'en' ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-medium' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}
@@ -208,6 +219,12 @@ export const Header = () => {
                   >
                     Español
                   </button>
+                  <button
+                    onClick={() => handleLanguageChange('fr')}
+                    className={`px-3 py-1 rounded text-sm ${language === 'fr' ? 'bg-emerald-100 dark:bg-emerald-900/40 text-emerald-700 dark:text-emerald-300 font-medium' : 'bg-slate-100 dark:bg-slate-700 text-slate-600 dark:text-slate-300'}`}
+                  >
+                    Français
+                  </button>
                 </div>
               </div>
               <div className="px-4 py-2">
@@ -219,10 +236,10 @@ export const Header = () => {
                   {isDark ? 'Light Mode' : 'Dark Mode'}
                 </button>
               </div>
-              <Link to="/faqs" className="block px-4 py-2 text-sm text-slate-600 dark:text-slate-300" onClick={() => setMobileMenuOpen(false)}>
+              <Link to={localizePath('/faqs', language)} className="block px-4 py-2 text-sm text-slate-600 dark:text-slate-300" onClick={() => setMobileMenuOpen(false)}>
                 {t('nav.faqs')}
               </Link>
-              <Link to="/about" className="block px-4 py-2 text-sm text-slate-600 dark:text-slate-300" onClick={() => setMobileMenuOpen(false)}>
+              <Link to={localizePath('/about', language)} className="block px-4 py-2 text-sm text-slate-600 dark:text-slate-300" onClick={() => setMobileMenuOpen(false)}>
                 {t('nav.about')}
               </Link>
               {!isAuthenticated && (

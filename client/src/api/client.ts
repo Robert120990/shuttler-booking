@@ -2,27 +2,18 @@ import axios from 'axios';
 
 export const getBaseServerUrl = (): string => {
   const isBrowser = typeof window !== 'undefined';
-  const isLocalhostHost = isBrowser && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
 
   const rawEnvUrl = (import.meta.env.VITE_SERVER_URL as string) || '';
-  
   if (rawEnvUrl) {
-    let cleanUrl = rawEnvUrl.replace(/\/+$/, '');
-    const isEnvLocalhost = cleanUrl.includes('localhost') || cleanUrl.includes('127.0.0.1');
-
-    // Upgrade HTTP to HTTPS if page is loaded via HTTPS (prevents Mixed Content blocking on mobile)
-    if (isBrowser && window.location.protocol === 'https:' && cleanUrl.startsWith('http://')) {
-      cleanUrl = cleanUrl.replace(/^http:\/\//i, 'https://');
-    }
-
-    // Only return envUrl if we're on localhost or if envUrl is a remote URL
-    if (!isBrowser || isLocalhostHost || !isEnvLocalhost) {
-      return cleanUrl;
-    }
+    return rawEnvUrl.replace(/\/+$/, '');
   }
 
-  // When deployed in production on a real domain/IP, fallback to the current origin
-  if (isBrowser && !isLocalhostHost) {
+  if (isBrowser) {
+    // If running in Vite dev server (port 5173), connect to backend server at 3001
+    if (window.location.port === '5173') {
+      return 'http://localhost:3001';
+    }
+    // In production or Docker (e.g. port 9000 or custom domain), use origin
     return window.location.origin.replace(/\/+$/, '');
   }
 
@@ -34,8 +25,13 @@ export const getImageUrl = (path: string | undefined): string => {
   
   let cleanPath = path;
 
-  // Clean any host prefix if it points to localhost or 127.0.0.1 (e.g. legacy seed data from local PC)
-  if (cleanPath.includes('localhost') || cleanPath.includes('127.0.0.1')) {
+  // Strip internal or same-site host prefixes so paths resolve relative to current origin
+  if (
+    cleanPath.includes('localhost') ||
+    cleanPath.includes('127.0.0.1') ||
+    cleanPath.includes('169.58.207.115') ||
+    cleanPath.includes('trailexplorersv.com')
+  ) {
     cleanPath = cleanPath.replace(/^https?:\/\/[^/]+/i, '');
   }
 
@@ -49,14 +45,15 @@ export const getImageUrl = (path: string | undefined): string => {
   
   const normalizedPath = cleanPath.startsWith('/') ? cleanPath : `/${cleanPath}`;
 
-  // In production browser, return root-relative path directly for optimal reliability
-  if (typeof window !== 'undefined' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+  if (typeof window !== 'undefined') {
+    if (window.location.port === '5173') {
+      return `http://localhost:3001${normalizedPath}`;
+    }
     return normalizedPath;
   }
 
-  return `${getBaseServerUrl()}${normalizedPath}`;
+  return normalizedPath;
 };
-
 
 const api = axios.create({
   baseURL: `${getBaseServerUrl()}/api`,
@@ -68,16 +65,8 @@ const api = axios.create({
 
 api.interceptors.request.use((config) => {
   const isBrowser = typeof window !== 'undefined';
-  const isLocalhostHost = isBrowser && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-
-  // Ensure production requests never attempt to hit localhost
-  if (isBrowser && !isLocalhostHost) {
-    if (!config.baseURL || config.baseURL.includes('localhost') || config.baseURL.includes('127.0.0.1')) {
-      config.baseURL = `${window.location.origin.replace(/\/+$/, '')}/api`;
-    }
-    if (window.location.protocol === 'https:' && config.baseURL?.startsWith('http://')) {
-      config.baseURL = config.baseURL.replace(/^http:\/\//i, 'https://');
-    }
+  if (isBrowser && window.location.port !== '5173') {
+    config.baseURL = `${window.location.origin.replace(/\/+$/, '')}/api`;
   }
 
   const token = localStorage.getItem('token');
@@ -87,14 +76,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-// Auto-retry GET requests when server is performing a cold start
+// Auto-retry GET requests ONLY when server is performing a cold start or experiencing temporary connection failure
 api.interceptors.response.use(
   (response) => response,
   async (error) => {
     const config = error.config;
+    const status = error.response?.status;
+
+    // Do not retry client auth/permission/not-found errors
+    if (status === 401 || status === 403 || status === 404 || status === 429) {
+      if (status === 401 && typeof window !== 'undefined' && window.location.pathname.startsWith('/admin')) {
+        localStorage.removeItem('token');
+        window.location.href = '/login';
+      }
+      return Promise.reject(error);
+    }
+
     if (config && config.method?.toUpperCase() === 'GET') {
       config.__retryCount = config.__retryCount || 0;
-      if (config.__retryCount < 3) {
+      if (config.__retryCount < 2) {
         config.__retryCount += 1;
         await new Promise((resolve) => setTimeout(resolve, 1500));
         return api(config);

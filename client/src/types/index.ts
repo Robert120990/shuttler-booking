@@ -22,6 +22,7 @@ export interface City {
   country_description?: string;
   description?: string;
   image_url?: string;
+  is_available?: boolean | number;
   created_at: string;
 }
 
@@ -66,6 +67,7 @@ export interface Shuttle {
   cancellation_policy?: string;
   operator?: string;
   image_url?: string;
+  is_available?: boolean | number;
   rating?: number;
   review_count?: number;
   created_at: string;
@@ -172,8 +174,10 @@ export interface FAQ {
   id: string;
   question: string;
   question_en?: string;
+  question_fr?: string;
   answer: string;
   answer_en?: string;
+  answer_fr?: string;
   category?: string;
   order?: number;
   created_at: string;

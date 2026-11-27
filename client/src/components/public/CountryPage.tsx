@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Star, Clock, Calendar, MapPin, Bus, Compass, Navigation, ChevronLeft, Home } from 'lucide-react';
+import { ArrowRight, Star, Clock, Calendar, MapPin, Bus, Compass, Navigation, ChevronLeft, Home, MessageCircle } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
@@ -10,6 +10,7 @@ import { getImageUrl } from '../../api/client';
 import { SEO } from '../seo/SEO';
 import { SITE_URL } from '../seo/schema';
 import { useLanguageStore, localizeText, localizePath } from '../../i18n';
+import { useContactStore } from '../../stores/contactStore';
 import {
   translateRouteName,
   translateAvailability,
@@ -18,7 +19,14 @@ import {
   translateCityDescription,
   isCountryUnavailable,
 } from '../../utils/shuttleTranslator';
-import { TripTypeBadge } from './TripTypeBadge';
+import {
+  TripTypeBadge,
+  TripTypeFilter,
+  matchesTripTypeFilter,
+  countByTripType,
+  getTripPriceUnit,
+  type TripTypeFilterValue,
+} from './TripTypeBadge';
 import type { Country, Shuttle } from '../../types';
 
 interface ShuttleCardProps {
@@ -99,7 +107,7 @@ const ShuttleCard = ({ shuttle }: ShuttleCardProps) => {
               <p className="text-xs text-slate-400 font-medium">{t('shuttle.from')}</p>
               <div className="flex items-baseline gap-0.5">
                 <span className="text-2xl font-black text-emerald-600">${shuttle.price}</span>
-                <span className="text-xs text-slate-500 font-medium">USD {t('shuttle.perPerson')}</span>
+                <span className="text-xs text-slate-500 font-medium">USD {getTripPriceUnit(shuttle.trip_type, language)}</span>
               </div>
             </div>
             <Button size="sm" className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold shadow-sm">
@@ -117,10 +125,12 @@ export const CountryPage = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { language } = useLanguageStore();
+  const { contact_whatsapp } = useContactStore();
   const [country, setCountry] = useState<Country | null>(null);
   const [departureShuttles, setDepartureShuttles] = useState<Shuttle[]>([]);
   const [arrivalShuttles, setArrivalShuttles] = useState<Shuttle[]>([]);
   const [activeTab, setActiveTab] = useState<'departures' | 'arrivals' | 'cities'>('departures');
+  const [tripTypeFilter, setTripTypeFilter] = useState<TripTypeFilterValue>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -219,6 +229,14 @@ export const CountryPage = () => {
   const cities = (country as any).cities || [];
   const localizedCountryName = translateCountryName(country.name, language);
   const localizedCountryDesc = translateCountryDescription(country.description, country.name, language);
+  const departureCounts = countByTripType(departureShuttles);
+  const arrivalCounts = countByTripType(arrivalShuttles);
+  const filteredDepartureShuttles = departureShuttles.filter((s) =>
+    matchesTripTypeFilter(s.trip_type, tripTypeFilter)
+  );
+  const filteredArrivalShuttles = arrivalShuttles.filter((s) =>
+    matchesTripTypeFilter(s.trip_type, tripTypeFilter)
+  );
 
   const breadcrumbSchema = {
     '@context': 'https://schema.org',
@@ -360,15 +378,76 @@ export const CountryPage = () => {
                 </p>
               </div>
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full self-start sm:self-auto">
-                {t('country.routesAvailable', { count: departureShuttles.length })}
+                {t('country.routesAvailable', { count: filteredDepartureShuttles.length })}
               </span>
             </div>
 
-            {departureShuttles.length > 0 ? (
+            {departureShuttles.length > 0 && (
+              <TripTypeFilter
+                value={tripTypeFilter}
+                onChange={setTripTypeFilter}
+                language={language}
+                counts={departureCounts}
+              />
+            )}
+
+            {filteredDepartureShuttles.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {departureShuttles.map((shuttle) => (
+                {filteredDepartureShuttles.map((shuttle) => (
                   <ShuttleCard key={shuttle.id} shuttle={shuttle} />
                 ))}
+              </div>
+            ) : departureShuttles.length > 0 ? (
+              <div className="text-center py-12 bg-white rounded-xl border border-slate-200 p-8 space-y-4">
+                <Bus className="w-12 h-12 text-slate-300 mx-auto" />
+                <h3 className="text-lg font-semibold text-slate-800">
+                  {tripTypeFilter === 'private'
+                    ? localizeText(language, {
+                        es: `No hay viajes privados publicados saliendo de ${localizedCountryName}`,
+                        en: `No private trips published departing from ${localizedCountryName}`,
+                        fr: `Aucun trajet privé publié au départ de ${localizedCountryName}`,
+                      })
+                    : localizeText(language, {
+                        es: `No hay viajes compartidos publicados saliendo de ${localizedCountryName}`,
+                        en: `No shared trips published departing from ${localizedCountryName}`,
+                        fr: `Aucun trajet partagé publié au départ de ${localizedCountryName}`,
+                      })}
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  {localizeText(language, {
+                    es: 'También organizamos traslados privados a medida para cualquier ruta. Contáctanos por WhatsApp o explora todas las salidas disponibles.',
+                    en: 'We also organize custom private transfers for any route. Message us on WhatsApp or view all available departures.',
+                    fr: 'Nous organisons également des transferts privés sur mesure pour tout itinéraire. Contactez-nous sur WhatsApp ou consultez tous les départs.',
+                  })}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <Button type="button" variant="outline" onClick={() => setTripTypeFilter('all')} className="cursor-pointer">
+                    {localizeText(language, {
+                      es: 'Ver todos los viajes',
+                      en: 'View all trips',
+                      fr: 'Voir tous les trajets',
+                    })}
+                  </Button>
+                  <a
+                    href={`https://wa.me/${(contact_whatsapp || '+50369884697').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                      localizeText(language, {
+                        es: `¡Hola! Quisiera cotizar un viaje privado saliendo desde ${localizedCountryName}.`,
+                        en: `Hello! I would like a quote for a private transfer departing from ${localizedCountryName}.`,
+                        fr: `Bonjour ! Je souhaite un devis pour un transfert privé au départ de ${localizedCountryName}.`,
+                      })
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    {localizeText(language, {
+                      es: 'Cotizar Privado por WhatsApp',
+                      en: 'Quote Private on WhatsApp',
+                      fr: 'Devis privé sur WhatsApp',
+                    })}
+                  </a>
+                </div>
               </div>
             ) : (
               <div className="text-center py-12 bg-white rounded-xl border border-slate-200 p-8">
@@ -393,15 +472,76 @@ export const CountryPage = () => {
                 </p>
               </div>
               <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-full self-start sm:self-auto">
-                {t('country.arrivalRoutes', { count: arrivalShuttles.length })}
+                {t('country.arrivalRoutes', { count: filteredArrivalShuttles.length })}
               </span>
             </div>
 
-            {arrivalShuttles.length > 0 ? (
+            {arrivalShuttles.length > 0 && (
+              <TripTypeFilter
+                value={tripTypeFilter}
+                onChange={setTripTypeFilter}
+                language={language}
+                counts={arrivalCounts}
+              />
+            )}
+
+            {filteredArrivalShuttles.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-                {arrivalShuttles.map((shuttle) => (
+                {filteredArrivalShuttles.map((shuttle) => (
                   <ShuttleCard key={shuttle.id} shuttle={shuttle} />
                 ))}
+              </div>
+            ) : arrivalShuttles.length > 0 ? (
+              <div className="text-center py-12 bg-white rounded-xl border border-slate-200 p-8 space-y-4">
+                <Navigation className="w-12 h-12 text-slate-300 mx-auto" />
+                <h3 className="text-lg font-semibold text-slate-800">
+                  {tripTypeFilter === 'private'
+                    ? localizeText(language, {
+                        es: `No hay viajes privados publicados hacia ${localizedCountryName}`,
+                        en: `No private trips published arriving in ${localizedCountryName}`,
+                        fr: `Aucun trajet privé publié vers ${localizedCountryName}`,
+                      })
+                    : localizeText(language, {
+                        es: `No hay viajes compartidos publicados hacia ${localizedCountryName}`,
+                        en: `No shared trips published arriving in ${localizedCountryName}`,
+                        fr: `Aucun trajet partagé publié vers ${localizedCountryName}`,
+                      })}
+                </h3>
+                <p className="text-sm text-slate-500 max-w-md mx-auto">
+                  {localizeText(language, {
+                    es: 'También organizamos traslados privados a medida para cualquier ruta. Contáctanos por WhatsApp o explora todas las llegadas disponibles.',
+                    en: 'We also organize custom private transfers for any route. Message us on WhatsApp or view all available arrivals.',
+                    fr: 'Nous organisons également des transferts privés sur mesure pour tout itinéraire. Contactez-nous sur WhatsApp ou consultez toutes les arrivées.',
+                  })}
+                </p>
+                <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+                  <Button type="button" variant="outline" onClick={() => setTripTypeFilter('all')} className="cursor-pointer">
+                    {localizeText(language, {
+                      es: 'Ver todos los viajes',
+                      en: 'View all trips',
+                      fr: 'Voir tous les trajets',
+                    })}
+                  </Button>
+                  <a
+                    href={`https://wa.me/${(contact_whatsapp || '+50369884697').replace(/[^0-9]/g, '')}?text=${encodeURIComponent(
+                      localizeText(language, {
+                        es: `¡Hola! Quisiera cotizar un viaje privado hacia ${localizedCountryName}.`,
+                        en: `Hello! I would like a quote for a private transfer arriving in ${localizedCountryName}.`,
+                        fr: `Bonjour ! Je souhaite un devis pour un transfert privé vers ${localizedCountryName}.`,
+                      })
+                    )}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition-colors"
+                  >
+                    <MessageCircle className="w-4 h-4" />
+                    {localizeText(language, {
+                      es: 'Cotizar Privado por WhatsApp',
+                      en: 'Quote Private on WhatsApp',
+                      fr: 'Devis privé sur WhatsApp',
+                    })}
+                  </a>
+                </div>
               </div>
             ) : (
               <div className="text-center py-12 bg-white rounded-xl border border-slate-200 p-8">

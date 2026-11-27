@@ -12,7 +12,14 @@ import { SITE_URL } from '../seo/schema';
 import { useLanguageStore, localizeText, localizePath } from '../../i18n';
 import { useContactStore } from '../../stores/contactStore';
 import { translateRouteName, translateCountryName, translateCountryDescription, translateCityDescription, isCountryUnavailable } from '../../utils/shuttleTranslator';
-import { TripTypeBadge } from './TripTypeBadge';
+import {
+  TripTypeBadge,
+  TripTypeFilter,
+  matchesTripTypeFilter,
+  countByTripType,
+  getTripPriceUnit,
+  type TripTypeFilterValue,
+} from './TripTypeBadge';
 import type { Country, Shuttle, City } from '../../types';
 
 export const HomePage = () => {
@@ -23,6 +30,7 @@ export const HomePage = () => {
   const [searchOrigin, setSearchOrigin] = useState('');
   const [searchDestination, setSearchDestination] = useState('');
   const [searchDate, setSearchDate] = useState('');
+  const [tripTypeFilter, setTripTypeFilter] = useState<TripTypeFilterValue>('all');
 
   const features = [
     {
@@ -126,7 +134,7 @@ export const HomePage = () => {
   }, [featuredShuttles, cities, countries]);
 
   // Filter shuttles based on search criteria or URL ?q= parameter
-  const displayedShuttles = useMemo(() => {
+  const searchMatchedShuttles = useMemo(() => {
     if (!searchOrigin && !searchDestination && !queryParam) {
       return availableFeaturedShuttles;
     }
@@ -152,6 +160,16 @@ export const HomePage = () => {
       return matchOrigin && matchDest && matchQuery;
     });
   }, [availableFeaturedShuttles, searchOrigin, searchDestination, queryParam]);
+
+  const tripTypeCounts = useMemo(
+    () => countByTripType(searchMatchedShuttles),
+    [searchMatchedShuttles]
+  );
+
+  const displayedShuttles = useMemo(
+    () => searchMatchedShuttles.filter((s) => matchesTripTypeFilter(s.trip_type, tripTypeFilter)),
+    [searchMatchedShuttles, tripTypeFilter]
+  );
 
   useEffect(() => {
     if (!loading && queryParam) {
@@ -718,6 +736,13 @@ export const HomePage = () => {
           <div className="text-center mb-12">
             <h2 className="text-3xl font-bold text-slate-900">{t('home.topRoutes')}</h2>
             <p className="mt-2 text-slate-600">{t('home.topRoutesSubtitle')}</p>
+            <TripTypeFilter
+              value={tripTypeFilter}
+              onChange={setTripTypeFilter}
+              language={language}
+              counts={tripTypeCounts}
+              className="justify-center mt-5"
+            />
             {(searchOrigin || searchDestination || queryParam) && (
               <div className="mt-4 inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 px-3.5 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800 text-xs">
                 <span>
@@ -737,6 +762,7 @@ export const HomePage = () => {
                   onClick={() => {
                     setSearchOrigin('');
                     setSearchDestination('');
+                    setTripTypeFilter('all');
                     if (queryParam) setSearchParams({});
                   }}
                   className="text-emerald-700 hover:text-red-600 dark:text-emerald-300 font-bold ml-1 cursor-pointer"
@@ -814,7 +840,7 @@ export const HomePage = () => {
                       <div className="flex items-center justify-between">
                         <div>
                           <span className="text-2xl font-bold text-emerald-600">${shuttle.price}</span>
-                          <span className="text-sm text-slate-500">{t('shuttle.perPerson')}</span>
+                          <span className="text-sm text-slate-500">{getTripPriceUnit(shuttle.trip_type, language)}</span>
                         </div>
                         <div className="flex items-center gap-1 text-sm text-slate-500">
                           <Clock className="w-4 h-4" />
@@ -873,6 +899,7 @@ export const HomePage = () => {
                   onClick={() => {
                     setSearchOrigin('');
                     setSearchDestination('');
+                    setTripTypeFilter('all');
                     if (queryParam) setSearchParams({});
                   }}
                   className="w-full sm:w-auto px-4 py-2.5 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-700 text-sm font-medium transition-colors cursor-pointer"

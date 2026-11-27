@@ -4,6 +4,7 @@ import { Card, CardContent } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Badge } from '../ui/Badge';
 import { settingsApi } from '../../api/endpoints';
+import { isPrivateTrip } from './TripTypeBadge';
 import type { Booking, Shuttle } from '../../types';
 
 interface BookingConfirmationModalProps {
@@ -26,6 +27,7 @@ export const BookingConfirmationModal = ({
 
   const originName = shuttle.origin_name || (shuttle as any).origin_city?.name || 'Origen';
   const destName = shuttle.destination_name || (shuttle as any).destination_city?.name || 'Destino';
+  const isPrivate = isPrivateTrip(shuttle.trip_type);
 
   useEffect(() => {
     let isMounted = true;
@@ -289,7 +291,9 @@ export const BookingConfirmationModal = ({
               {/* Price & Payment Row */}
               <div className="bg-slate-50 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between border border-slate-200 gap-3">
                 <div>
-                  <span className="text-xs text-slate-500 block">Total del Pasaje</span>
+                  <span className="text-xs text-slate-500 block">
+                    {isPrivate ? 'Total del Viaje Privado' : 'Total del Pasaje'}
+                  </span>
                   <span className="text-xl sm:text-2xl font-black text-emerald-600 font-mono">
                     ${booking.total_price} USD
                   </span>

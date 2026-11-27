@@ -11,7 +11,9 @@ import { Input } from '../ui/Input';
 import { Select } from '../ui/Select';
 import { useBookingStore } from '../../stores/bookingStore';
 import { useAuthStore } from '../../stores/authStore';
+import { useLanguageStore, localizeText } from '../../i18n';
 import { bookingsApi, hostelsApi, settingsApi, paymentsApi } from '../../api/endpoints';
+import { TripTypeBadge, isPrivateTrip, getTripRateLabel } from './TripTypeBadge';
 import type { Shuttle, Hostel, Booking, PublicSettings, PaymentMethodType } from '../../types';
 
 interface BookingModalProps {
@@ -24,8 +26,10 @@ interface BookingModalProps {
 
 export const BookingModal = ({ shuttle, dates, luggageOptions, onClose, onSuccess }: BookingModalProps) => {
   const { t } = useTranslation();
+  const { language } = useLanguageStore();
   const { user } = useAuthStore();
   const { bookingData, setBookingData } = useBookingStore();
+  const isPrivate = isPrivateTrip(shuttle.trip_type);
   const [submitting, setSubmitting] = useState(false);
   const [publicSettings, setPublicSettings] = useState<PublicSettings | null>(null);
   const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<PaymentMethodType>('pay_on_arrival');
@@ -178,7 +182,7 @@ export const BookingModal = ({ shuttle, dates, luggageOptions, onClose, onSucces
   }, [shuttle]);
 
   const calculateTotal = () => {
-    let total = shuttle.price * (bookingData.passengers || 1);
+    let total = isPrivate ? shuttle.price : shuttle.price * (bookingData.passengers || 1);
     bookingData.extra_luggage.forEach(item => {
       if (luggageOptions[item.typeIndex]) {
         total += luggageOptions[item.typeIndex].price * item.quantity;
@@ -246,7 +250,8 @@ export const BookingModal = ({ shuttle, dates, luggageOptions, onClose, onSucces
       }
     });
     const passengersCount = bookingData.passengers || 1;
-    const totalPrice = (shuttle.price * passengersCount) + extraLuggageCost;
+    const baseTripPrice = isPrivate ? shuttle.price : shuttle.price * passengersCount;
+    const totalPrice = baseTripPrice + extraLuggageCost;
     const totalExtraLuggage = bookingData.extra_luggage.reduce((sum, item) => sum + item.quantity, 0);
 
     const passengerName = (bookingData.passenger_name || user?.name || '').trim();
@@ -409,9 +414,12 @@ export const BookingModal = ({ shuttle, dates, luggageOptions, onClose, onSucces
                   <Ticket className="w-4 h-4" />
                 </div>
                 <div>
-                  <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider block">
-                    {t('bookingModal.ratePerPerson')}
-                  </span>
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <span className="text-[11px] font-bold text-emerald-800 uppercase tracking-wider">
+                      {getTripRateLabel(shuttle.trip_type, language)}
+                    </span>
+                    <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="inline" className="py-0 px-2 text-[10px]" />
+                  </div>
                   <p className="text-2xl font-black text-emerald-700 leading-none">
                     ${shuttle.price} <span className="text-xs font-normal text-emerald-600">USD</span>
                   </p>
@@ -655,7 +663,13 @@ export const BookingModal = ({ shuttle, dates, luggageOptions, onClose, onSucces
                     {t('bookingModal.passengersCount')}
                   </span>
                   <span className="text-[11px] text-slate-500">
-                    Asientos reservados para esta salida
+                    {isPrivate
+                      ? localizeText(language, {
+                          es: 'Pasajeros en el viaje privado (tarifa fija por viaje)',
+                          en: 'Passengers on private trip (flat rate per trip)',
+                          fr: 'Passagers du trajet privé (tarif fixe par trajet)',
+                        })
+                      : 'Asientos reservados para esta salida'}
                   </span>
                 </div>
               </div>
@@ -937,9 +951,17 @@ export const BookingModal = ({ shuttle, dates, luggageOptions, onClose, onSucces
               <div className="flex justify-between text-xs text-slate-600">
                 <span className="flex items-center gap-1.5">
                   <Users className="w-3.5 h-3.5 text-slate-400" />
-                  ${shuttle.price} × {bookingData.passengers} {t('bookingModal.passengers')}
+                  {isPrivate
+                    ? localizeText(language, {
+                        es: `Viaje privado (${bookingData.passengers || 1} pasajeros)`,
+                        en: `Private trip (${bookingData.passengers || 1} passengers)`,
+                        fr: `Trajet privé (${bookingData.passengers || 1} passagers)`,
+                      })
+                    : `$${shuttle.price} × ${bookingData.passengers} ${t('bookingModal.passengers')}`}
                 </span>
-                <span className="font-semibold text-slate-900">${shuttle.price * bookingData.passengers} USD</span>
+                <span className="font-semibold text-slate-900">
+                  ${isPrivate ? shuttle.price : shuttle.price * (bookingData.passengers || 1)} USD
+                </span>
               </div>
               {bookingData.extra_luggage.map((item, index) => (
                 luggageOptions[item.typeIndex] && item.quantity > 0 && (

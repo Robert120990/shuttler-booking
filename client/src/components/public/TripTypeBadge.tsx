@@ -2,8 +2,81 @@ import { Crown, Users } from 'lucide-react';
 import { localizeText } from '../../i18n';
 import { cn } from '../../lib/utils';
 
+export type TripTypeFilterValue = 'all' | 'shared' | 'private';
+
 export function isPrivateTrip(tripType?: string | null): boolean {
   return String(tripType || '').trim().toLowerCase() === 'private';
+}
+
+export function getTripPriceUnit(tripType?: string | null, language = 'es'): string {
+  if (isPrivateTrip(tripType)) {
+    return localizeText(language, {
+      es: '/viaje',
+      en: '/trip',
+      fr: '/trajet',
+    });
+  }
+  return localizeText(language, {
+    es: '/persona',
+    en: '/person',
+    fr: '/personne',
+  });
+}
+
+export function getTripPerUnitText(tripType?: string | null, language = 'es'): string {
+  if (isPrivateTrip(tripType)) {
+    return localizeText(language, {
+      es: 'por viaje',
+      en: 'per trip',
+      fr: 'par trajet',
+    });
+  }
+  return localizeText(language, {
+    es: 'por persona',
+    en: 'per person',
+    fr: 'par personne',
+  });
+}
+
+export function getTripRateLabel(tripType?: string | null, language = 'es'): string {
+  if (isPrivateTrip(tripType)) {
+    return localizeText(language, {
+      es: 'Tarifa por viaje',
+      en: 'Rate per trip',
+      fr: 'Tarif par trajet',
+    });
+  }
+  return localizeText(language, {
+    es: 'Tarifa por persona',
+    en: 'Rate per person',
+    fr: 'Tarif par personne',
+  });
+}
+
+export function matchesTripTypeFilter(
+  tripType: string | undefined | null,
+  filter: TripTypeFilterValue
+): boolean {
+  if (filter === 'all') return true;
+  const isPrivate = isPrivateTrip(tripType);
+  return filter === 'private' ? isPrivate : !isPrivate;
+}
+
+export function countByTripType(items: { trip_type?: string | null }[]) {
+  let privateCount = 0;
+  let sharedCount = 0;
+  for (const item of items) {
+    if (isPrivateTrip(item.trip_type)) {
+      privateCount++;
+    } else {
+      sharedCount++;
+    }
+  }
+  return {
+    all: items.length,
+    shared: sharedCount,
+    private: privateCount,
+  };
 }
 
 export function getTripTypeCopy(tripType: string | undefined | null, language: string) {
@@ -155,6 +228,105 @@ export const TripTypeCallout = ({ tripType, language }: TripTypeCalloutProps) =>
           {copy.description}
         </p>
       </div>
+    </div>
+  );
+};
+
+interface TripTypeFilterProps {
+  value: TripTypeFilterValue;
+  onChange: (value: TripTypeFilterValue) => void;
+  language: string;
+  counts?: {
+    all: number;
+    shared: number;
+    private: number;
+  };
+  className?: string;
+}
+
+export const TripTypeFilter = ({
+  value,
+  onChange,
+  language,
+  counts,
+  className,
+}: TripTypeFilterProps) => {
+  const options: {
+    key: TripTypeFilterValue;
+    label: string;
+    count?: number;
+    icon?: typeof Users;
+    activeClass: string;
+    inactiveClass: string;
+  }[] = [
+    {
+      key: 'all',
+      label: localizeText(language, {
+        es: 'Todos',
+        en: 'All',
+        fr: 'Tous',
+      }),
+      count: counts?.all,
+      activeClass: 'bg-emerald-600 text-white border-emerald-600 shadow-sm',
+      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50',
+    },
+    {
+      key: 'shared',
+      label: localizeText(language, {
+        es: 'Viajes Compartidos',
+        en: 'Shared Trips',
+        fr: 'Trajets Partagés',
+      }),
+      count: counts?.shared,
+      icon: Users,
+      activeClass: 'bg-sky-600 text-white border-sky-600 shadow-sm',
+      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:border-sky-300 hover:text-sky-700',
+    },
+    {
+      key: 'private',
+      label: localizeText(language, {
+        es: 'Viajes Privados',
+        en: 'Private Trips',
+        fr: 'Trajets Privés',
+      }),
+      count: counts?.private,
+      icon: Crown,
+      activeClass: 'bg-indigo-600 text-white border-indigo-600 shadow-sm',
+      inactiveClass: 'bg-white text-slate-700 border-slate-200 hover:border-indigo-300 hover:text-indigo-700',
+    },
+  ];
+
+  return (
+    <div className={cn('flex flex-wrap items-center gap-2', className)}>
+      {options.map((opt) => {
+        const isActive = value === opt.key;
+        const Icon = opt.icon;
+        return (
+          <button
+            key={opt.key}
+            type="button"
+            onClick={() => onChange(opt.key)}
+            aria-pressed={isActive}
+            className={cn(
+              'inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs sm:text-sm font-semibold border transition-all cursor-pointer',
+              isActive ? opt.activeClass : opt.inactiveClass
+            )}
+          >
+            {Icon && <Icon className="w-3.5 h-3.5 flex-shrink-0" />}
+            <span>{opt.label}</span>
+            {opt.count !== undefined && (
+              <span
+                className={cn(
+                  'ml-0.5 text-[11px] font-bold px-1.5 py-0.5 rounded-full',
+                  isActive ? 'bg-white/20 text-white' : 'bg-slate-100 text-slate-600'
+                )}
+              >
+                {opt.count}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 };

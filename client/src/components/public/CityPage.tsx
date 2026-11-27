@@ -16,7 +16,14 @@ import {
   translateCountryName,
   translateCityDescription,
 } from '../../utils/shuttleTranslator';
-import { TripTypeBadge } from './TripTypeBadge';
+import {
+  TripTypeBadge,
+  TripTypeFilter,
+  matchesTripTypeFilter,
+  countByTripType,
+  getTripPriceUnit,
+  type TripTypeFilterValue,
+} from './TripTypeBadge';
 import type { City, Shuttle } from '../../types';
 
 interface ShuttleCardProps {
@@ -88,7 +95,7 @@ const ShuttleCard = ({ shuttle }: ShuttleCardProps) => {
           <div className="flex items-center justify-between">
             <div>
               <span className="text-xl font-bold text-emerald-600">${shuttle.price}</span>
-              <span className="text-sm text-slate-500">{t('shuttle.perPerson')}</span>
+              <span className="text-sm text-slate-500">{getTripPriceUnit(shuttle.trip_type, language)}</span>
             </div>
             <Button size="sm">{t('shuttle.bookNow')}</Button>
           </div>
@@ -106,6 +113,7 @@ export const CityPage = () => {
   const [city, setCity] = useState<City | null>(null);
   const [departureShuttles, setDepartureShuttles] = useState<Shuttle[]>([]);
   const [arrivalShuttles, setArrivalShuttles] = useState<Shuttle[]>([]);
+  const [tripTypeFilter, setTripTypeFilter] = useState<TripTypeFilterValue>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -164,6 +172,14 @@ export const CityPage = () => {
   const rawCountryName = (city as any).country?.name || (city as any).country || '';
   const localizedCountryName = translateCountryName(rawCountryName, language);
   const localizedCityDesc = translateCityDescription(city.description, language);
+  const allCityShuttles = [...departureShuttles, ...arrivalShuttles];
+  const tripTypeCounts = countByTripType(allCityShuttles);
+  const filteredDepartureShuttles = departureShuttles.filter((s) =>
+    matchesTripTypeFilter(s.trip_type, tripTypeFilter)
+  );
+  const filteredArrivalShuttles = arrivalShuttles.filter((s) =>
+    matchesTripTypeFilter(s.trip_type, tripTypeFilter)
+  );
 
   return (
     <div className="bg-slate-50">
@@ -281,7 +297,17 @@ export const CityPage = () => {
 
       <section className="py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {departureShuttles.length > 0 && (
+          {allCityShuttles.length > 0 && (
+            <TripTypeFilter
+              value={tripTypeFilter}
+              onChange={setTripTypeFilter}
+              language={language}
+              counts={tripTypeCounts}
+              className="mb-8"
+            />
+          )}
+
+          {filteredDepartureShuttles.length > 0 && (
             <div className="mb-12">
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -290,14 +316,14 @@ export const CityPage = () => {
                 </CardTitle>
               </CardHeader>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {departureShuttles.map((shuttle) => (
+                {filteredDepartureShuttles.map((shuttle) => (
                   <ShuttleCard key={shuttle.id} shuttle={shuttle} />
                 ))}
               </div>
             </div>
           )}
 
-          {arrivalShuttles.length > 0 && (
+          {filteredArrivalShuttles.length > 0 && (
             <div>
               <CardHeader>
                 <CardTitle className="flex items-center gap-2">
@@ -306,14 +332,41 @@ export const CityPage = () => {
                 </CardTitle>
               </CardHeader>
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-                {arrivalShuttles.map((shuttle) => (
+                {filteredArrivalShuttles.map((shuttle) => (
                   <ShuttleCard key={shuttle.id} shuttle={shuttle} />
                 ))}
               </div>
             </div>
           )}
 
-          {departureShuttles.length === 0 && arrivalShuttles.length === 0 && (
+          {allCityShuttles.length > 0 &&
+            filteredDepartureShuttles.length === 0 &&
+            filteredArrivalShuttles.length === 0 && (
+              <div className="text-center py-10 bg-white rounded-xl border border-slate-200 p-6 space-y-3">
+                <p className="text-slate-700 font-medium">
+                  {tripTypeFilter === 'private'
+                    ? localizeText(language, {
+                        es: `No hay viajes privados publicados para ${city.name}.`,
+                        en: `No private trips published for ${city.name}.`,
+                        fr: `Aucun trajet privé publié pour ${city.name}.`,
+                      })
+                    : localizeText(language, {
+                        es: `No hay viajes compartidos publicados para ${city.name}.`,
+                        en: `No shared trips published for ${city.name}.`,
+                        fr: `Aucun trajet partagé publié pour ${city.name}.`,
+                      })}
+                </p>
+                <Button type="button" variant="outline" onClick={() => setTripTypeFilter('all')} className="cursor-pointer">
+                  {localizeText(language, {
+                    es: 'Ver todos los viajes',
+                    en: 'View all trips',
+                    fr: 'Voir tous les trajets',
+                  })}
+                </Button>
+              </div>
+            )}
+
+          {allCityShuttles.length === 0 && (
             <p className="text-slate-500 text-center py-8">{t('city.noShuttles')}</p>
           )}
         </div>

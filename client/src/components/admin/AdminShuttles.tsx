@@ -618,7 +618,12 @@ export const AdminShuttles = () => {
                         )}
                       </div>
                     </td>
-                    <td className="py-3 px-4 text-slate-900">${shuttle.price}</td>
+                    <td className="py-3 px-4 text-slate-900">
+                      ${shuttle.price}
+                      <span className="text-xs text-slate-500 ml-0.5">
+                        {shuttle.trip_type === 'private' ? '/viaje' : '/pers.'}
+                      </span>
+                    </td>
                     <td className="py-3 px-4 text-slate-600">{shuttle.duration_hours}h</td>
                     <td className="py-3 px-4 text-center">
                       <button
@@ -739,7 +744,12 @@ export const AdminShuttles = () => {
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-slate-100">
                     <div className="flex items-center gap-3 text-sm text-slate-600">
-                      <span className="font-semibold text-slate-900">${shuttle.price}</span>
+                      <span className="font-semibold text-slate-900">
+                        ${shuttle.price}
+                        <span className="text-xs font-normal text-slate-500 ml-0.5">
+                          {shuttle.trip_type === 'private' ? '/viaje' : '/pers.'}
+                        </span>
+                      </span>
                       <span>{shuttle.duration_hours}h</span>
                     </div>
                     <div className="flex items-center gap-1">
@@ -1013,7 +1023,7 @@ export const AdminShuttles = () => {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <Input
-                  label="Precio ($ USD)"
+                  label={formData.trip_type === 'private' ? 'Precio por Viaje ($ USD)' : 'Precio por Persona ($ USD)'}
                   type="number"
                   placeholder="55"
                   value={formData.price}

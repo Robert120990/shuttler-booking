@@ -16,7 +16,7 @@ import { BookingConfirmationModal } from './BookingConfirmationModal';
 import { TripServicesGrid } from './TripServicesGrid';
 import { TripToBringGrid } from './TripToBringGrid';
 import { TripPickupDropoffGrid } from './TripPickupDropoffGrid';
-import { TripTypeBadge, TripTypeCallout, isPrivateTrip } from './TripTypeBadge';
+import { TripTypeBadge, TripTypeCallout, isPrivateTrip, getTripPriceUnit, getTripPerUnitText } from './TripTypeBadge';
 import { SEO } from '../seo/SEO';
 import { SITE_URL } from '../seo/schema';
 import {
@@ -245,6 +245,8 @@ export const ShuttlePage = () => {
 
   const serviceTypeLabel = shuttle.service_type === 'international' ? t('shuttle.internationalService') : t('shuttle.localService');
   const isPrivate = isPrivateTrip(shuttle.trip_type);
+  const priceUnit = getTripPriceUnit(shuttle.trip_type, language);
+  const perUnitText = getTripPerUnitText(shuttle.trip_type, language);
   const duration = Number(shuttle.duration_hours);
   const rating = Number(shuttle.rating) || 5.0;
   const petsAllowed = shuttle.pets_allowed || false;
@@ -347,9 +349,9 @@ export const ShuttlePage = () => {
         fr: `Combien coûte la navette ${routeName} et qu'est-ce qui est inclus ?`,
       }),
       a: localizeText(language, {
-        es: `El pasaje para la ruta ${routeName} (${isPrivate ? 'servicio privado exclusivo' : 'servicio compartido'}) tiene un costo desde $${shuttle.price} USD por persona. Incluye asiento garantizado en vehículo con aire acondicionado, recogida puerta a puerta en hoteles u hostales de ${originName || 'origen'} y equipaje estándar (${luggagePolicy}).`,
-        en: `Tickets for the ${routeName} route (${isPrivate ? 'exclusive private service' : 'shared shuttle service'}) start at $${shuttle.price} USD per person. This includes a guaranteed seat in an air-conditioned vehicle, door-to-door pickup at hotels or hostels in ${originName || 'origin'}, and standard luggage (${luggagePolicy}).`,
-        fr: `Le billet pour le trajet ${routeName} (${isPrivate ? 'service privé exclusif' : 'service de navette partagée'}) est proposé à partir de $${shuttle.price} USD par personne. Il inclut une place garantie dans un véhicule climatisé, la prise en charge porte-à-porte à votre hôtel ou auberge à ${originName || 'départ'} et les bagages standards (${luggagePolicy}).`,
+        es: `El pasaje para la ruta ${routeName} (${isPrivate ? 'servicio privado exclusivo' : 'servicio compartido'}) tiene un costo desde $${shuttle.price} USD ${perUnitText}. Incluye asiento garantizado en vehículo con aire acondicionado, recogida puerta a puerta en hoteles u hostales de ${originName || 'origen'} y equipaje estándar (${luggagePolicy}).`,
+        en: `Tickets for the ${routeName} route (${isPrivate ? 'exclusive private service' : 'shared shuttle service'}) start at $${shuttle.price} USD ${perUnitText}. This includes a guaranteed seat in an air-conditioned vehicle, door-to-door pickup at hotels or hostels in ${originName || 'origin'}, and standard luggage (${luggagePolicy}).`,
+        fr: `Le billet pour le trajet ${routeName} (${isPrivate ? 'service privé exclusif' : 'service de navette partagée'}) est proposé à partir de $${shuttle.price} USD ${perUnitText}. Il inclut une place garantie dans un véhicule climatisé, la prise en charge porte-à-porte à votre hôtel ou auberge à ${originName || 'départ'} et les bagages standards (${luggagePolicy}).`,
       }),
     },
     {
@@ -438,9 +440,9 @@ export const ShuttlePage = () => {
         description={
           description ||
           localizeText(language, {
-            es: `Shuttle ${routeName}. ${duration} horas, $${shuttle.price} USD por persona. Reserva en línea con confirmación inmediata.`,
-            en: `${routeName} Shuttle. ${duration} hours, $${shuttle.price} USD per person. Book online with instant confirmation.`,
-            fr: `Navette ${routeName}. ${duration} heures, $${shuttle.price} USD par personne. Réservez en ligne avec confirmation immédiate.`,
+            es: `Shuttle ${routeName}. ${duration} horas, $${shuttle.price} USD ${perUnitText}. Reserva en línea con confirmación inmediata.`,
+            en: `${routeName} Shuttle. ${duration} hours, $${shuttle.price} USD ${perUnitText}. Book online with instant confirmation.`,
+            fr: `Navette ${routeName}. ${duration} heures, $${shuttle.price} USD ${perUnitText}. Réservez en ligne avec confirmation immédiate.`,
           })
         }
         path={`/shuttles/${shuttle.slug}`}
@@ -688,7 +690,7 @@ export const ShuttlePage = () => {
               <CardContent>
                 <div className="mb-4">
                   <span className="text-3xl font-bold text-emerald-600">${shuttle.price}</span>
-                  <span className="text-slate-500"> {t('shuttle.perPerson')}</span>
+                  <span className="text-slate-500"> {priceUnit}</span>
                 </div>
 
                 <div className="mb-4">

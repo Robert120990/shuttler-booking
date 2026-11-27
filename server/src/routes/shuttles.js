@@ -6,6 +6,10 @@ import { requireAdmin } from '../middleware/auth.js';
 
 const router = express.Router();
 
+function normalizeTripType(value) {
+  return String(value || '').trim().toLowerCase() === 'private' ? 'private' : 'shared';
+}
+
 function formatShuttle(s) {
   if (!s) return s;
   const rawImg = s.image_url;
@@ -17,6 +21,7 @@ function formatShuttle(s) {
   return {
     ...s,
     is_available: isAvail,
+    trip_type: normalizeTripType(s.trip_type),
     image_url: isInvalidImg ? fallbackImg : rawImg,
     origin_image: s.origin_image || null,
     destination_image: s.destination_image || null,
@@ -231,12 +236,13 @@ router.post('/', requireAdmin, async (req, res) => {
   try {
     const { 
       name, slug, origin_city_id, destination_city_id, price, duration_hours, 
-      schedule, availability, availability_days, service_type, description, included, to_bring,
+      schedule, availability, availability_days, service_type, trip_type, description, included, to_bring,
       luggage_policy, luggage_options, pickup_info, cancellation_policy, 
       operator, pets_allowed, image_url, regenerate_image, is_available
     } = req.body;
     const id = uuidv4();
     const resolvedAvailable = is_available !== undefined ? (is_available ? 1 : 0) : 1;
+    const resolvedTripType = normalizeTripType(trip_type);
 
     let shuttleImageUrl = image_url;
     const shouldGenerate = regenerate_image !== false && (
@@ -266,11 +272,11 @@ router.post('/', requireAdmin, async (req, res) => {
     const autoSlug = slug || name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
     await prepare(`
-      INSERT INTO shuttles (id, name, slug, origin_city_id, destination_city_id, price, duration_hours, schedule, availability, availability_days, service_type, description, included, to_bring, luggage_policy, luggage_options, pickup_info, cancellation_policy, operator, pets_allowed, image_url, is_available)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO shuttles (id, name, slug, origin_city_id, destination_city_id, price, duration_hours, schedule, availability, availability_days, service_type, trip_type, description, included, to_bring, luggage_policy, luggage_options, pickup_info, cancellation_policy, operator, pets_allowed, image_url, is_available)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       id, name, autoSlug, origin_city_id, destination_city_id, price, duration_hours, 
-      schedule, availability || 'Every day', availability_days || '[0,1,2,3,4,5,6]', service_type, description, included, to_bring,
+      schedule, availability || 'Every day', availability_days || '[0,1,2,3,4,5,6]', service_type, resolvedTripType, description, included, to_bring,
       luggage_policy, luggage_options || '[]', pickup_info, cancellation_policy, 
       operator, pets_allowed ? 1 : 0, shuttleImageUrl, resolvedAvailable
     );
@@ -287,7 +293,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
   try {
     const { 
       name, origin_city_id, destination_city_id, price, duration_hours, 
-      schedule, availability, availability_days, service_type, description, included, to_bring,
+      schedule, availability, availability_days, service_type, trip_type, description, included, to_bring,
       luggage_policy, luggage_options, pickup_info, cancellation_policy, 
       operator, pets_allowed, image_url, regenerate_image, is_available
     } = req.body;
@@ -299,6 +305,7 @@ router.put('/:id', requireAdmin, async (req, res) => {
     
     let newImageUrl = image_url !== undefined && image_url !== '' ? image_url : existingShuttle.image_url;
     const resolvedAvailable = is_available !== undefined ? (is_available ? 1 : 0) : null;
+    const resolvedTripType = trip_type !== undefined ? normalizeTripType(trip_type) : normalizeTripType(existingShuttle.trip_type);
     
     // Check if origin or destination city was changed
     const citiesChanged = (origin_city_id && origin_city_id !== existingShuttle.origin_city_id) ||
@@ -338,11 +345,11 @@ router.put('/:id', requireAdmin, async (req, res) => {
     
     await prepare(`
       UPDATE shuttles 
-      SET name = ?, origin_city_id = ?, destination_city_id = ?, price = ?, duration_hours = ?, schedule = ?, availability = ?, availability_days = ?, service_type = ?, description = ?, included = ?, to_bring = ?, luggage_policy = ?, luggage_options = ?, pickup_info = ?, cancellation_policy = ?, operator = ?, pets_allowed = ?, image_url = ?,
+      SET name = ?, origin_city_id = ?, destination_city_id = ?, price = ?, duration_hours = ?, schedule = ?, availability = ?, availability_days = ?, service_type = ?, trip_type = ?, description = ?, included = ?, to_bring = ?, luggage_policy = ?, luggage_options = ?, pickup_info = ?, cancellation_policy = ?, operator = ?, pets_allowed = ?, image_url = ?,
           is_available = COALESCE(?, is_available)
       WHERE id = ?
     `).run(
-      name, origin_city_id, destination_city_id, price, duration_hours, schedule, availability || 'Every day', availability_days || '[0,1,2,3,4,5,6]', service_type, 
+      name, origin_city_id, destination_city_id, price, duration_hours, schedule, availability || 'Every day', availability_days || '[0,1,2,3,4,5,6]', service_type, resolvedTripType, 
       description, included, to_bring, luggage_policy, luggage_options || '[]', 
       pickup_info, cancellation_policy, operator, pets_allowed ? 1 : 0, newImageUrl, resolvedAvailable, req.params.id
     );

@@ -122,6 +122,7 @@ async function initSqlite() {
       availability TEXT DEFAULT 'Every day',
       availability_days TEXT DEFAULT '[0,1,2,3,4,5,6]',
       service_type TEXT DEFAULT 'local',
+      trip_type TEXT DEFAULT 'shared',
       description TEXT,
       included TEXT,
       to_bring TEXT,
@@ -241,6 +242,9 @@ async function initSqlite() {
       sqliteDb.run("ALTER TABLE shuttles ADD COLUMN is_available INTEGER DEFAULT 1");
     } catch (colErr) {}
     try {
+      sqliteDb.run("ALTER TABLE shuttles ADD COLUMN trip_type TEXT DEFAULT 'shared'");
+    } catch (colErr) {}
+    try {
       sqliteDb.run("ALTER TABLE faqs ADD COLUMN question_fr TEXT");
     } catch (colErr) {}
     try {
@@ -319,6 +323,7 @@ export async function initDb() {
             availability TEXT DEFAULT 'Every day',
             availability_days TEXT DEFAULT '[0,1,2,3,4,5,6]',
             service_type TEXT DEFAULT 'local',
+            trip_type TEXT DEFAULT 'shared',
             description TEXT,
             included TEXT,
             to_bring TEXT,
@@ -416,6 +421,7 @@ export async function initDb() {
           ALTER TABLE countries ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1;
           ALTER TABLE cities ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1;
           ALTER TABLE shuttles ADD COLUMN IF NOT EXISTS is_available INTEGER DEFAULT 1;
+          ALTER TABLE shuttles ADD COLUMN IF NOT EXISTS trip_type TEXT DEFAULT 'shared';
           ALTER TABLE faqs ADD COLUMN IF NOT EXISTS question_fr TEXT;
           ALTER TABLE faqs ADD COLUMN IF NOT EXISTS answer_fr TEXT;
         `);

@@ -57,6 +57,7 @@ export interface Shuttle {
   availability?: string;
   availability_days?: number[] | string;
   service_type: 'local' | 'international';
+  trip_type?: 'shared' | 'private';
   description?: string;
   included?: string;
   to_bring?: string;

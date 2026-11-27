@@ -18,6 +18,7 @@ import {
   translateCityDescription,
   isCountryUnavailable,
 } from '../../utils/shuttleTranslator';
+import { TripTypeBadge } from './TripTypeBadge';
 import type { Country, Shuttle } from '../../types';
 
 interface ShuttleCardProps {
@@ -48,6 +49,9 @@ const ShuttleCard = ({ shuttle }: ShuttleCardProps) => {
             }}
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-60" />
+          <div className="absolute top-3 left-3 z-10">
+            <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="overlay" />
+          </div>
           <div className="absolute top-3 right-3 z-10">
             <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full shadow-sm backdrop-blur-xs ${
               shuttle.service_type === 'international'

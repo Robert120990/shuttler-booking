@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { Plus, Pencil, Trash2, Search, Loader2, X, Sparkles, CheckCircle2 } from 'lucide-react';
+import { Plus, Pencil, Trash2, Search, Loader2, X, Sparkles, CheckCircle2, Users, Crown } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/Card';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
@@ -19,6 +19,7 @@ export const CONVENTIONAL_SHUTTLE_DEFAULTS = {
   availability_days: [0, 1, 2, 3, 4, 5, 6],
   availability: 'Todos los días',
   service_type: 'local' as 'local' | 'international',
+  trip_type: 'shared' as 'shared' | 'private',
   included: 'A/C, Parada de Servicio, Asientos Reclinables, Enchufe de Carga, Wifi, Alimentos y Bebidas',
   to_bring: 'Pasaporte / Identificación, Agua, Chaqueta o Suéter, Audífonos, Ropa Cómoda, Cargador de Celular, Dinero en Efectivo',
   luggage_policy: '1 mochila o maleta principal y 1 bolso de mano por persona',
@@ -38,6 +39,7 @@ export const AdminShuttles = () => {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
+  const [tripTypeFilter, setTripTypeFilter] = useState('');
   const [showModal, setShowModal] = useState(false);
   const [editingShuttle, setEditingShuttle] = useState<Shuttle | null>(null);
   const [isGeneratingFusion, setIsGeneratingFusion] = useState(false);
@@ -58,6 +60,7 @@ export const AdminShuttles = () => {
     availability: CONVENTIONAL_SHUTTLE_DEFAULTS.availability,
     availability_days: CONVENTIONAL_SHUTTLE_DEFAULTS.availability_days as number[],
     service_type: CONVENTIONAL_SHUTTLE_DEFAULTS.service_type,
+    trip_type: CONVENTIONAL_SHUTTLE_DEFAULTS.trip_type,
     description: '',
     included: CONVENTIONAL_SHUTTLE_DEFAULTS.included,
     to_bring: CONVENTIONAL_SHUTTLE_DEFAULTS.to_bring,
@@ -139,6 +142,7 @@ export const AdminShuttles = () => {
         availability: shuttle.availability || '',
         availability_days: availabilityDays,
         service_type: shuttle.service_type || 'local',
+        trip_type: shuttle.trip_type === 'private' ? 'private' : 'shared',
         description: shuttle.description || '',
         included: shuttle.included || '',
         to_bring: shuttle.to_bring || '',
@@ -165,6 +169,7 @@ export const AdminShuttles = () => {
         availability: CONVENTIONAL_SHUTTLE_DEFAULTS.availability,
         availability_days: CONVENTIONAL_SHUTTLE_DEFAULTS.availability_days,
         service_type: CONVENTIONAL_SHUTTLE_DEFAULTS.service_type,
+        trip_type: CONVENTIONAL_SHUTTLE_DEFAULTS.trip_type,
         description: '',
         included: CONVENTIONAL_SHUTTLE_DEFAULTS.included,
         to_bring: CONVENTIONAL_SHUTTLE_DEFAULTS.to_bring,
@@ -198,7 +203,10 @@ export const AdminShuttles = () => {
 
     let nextDesc = formData.description;
     if (!formData.description && origin && dest) {
-      nextDesc = `Transporte compartido cómodo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`;
+      nextDesc =
+        formData.trip_type === 'private'
+          ? `Transporte privado exclusivo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`
+          : `Transporte compartido cómodo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`;
     }
 
     setFormData(prev => ({
@@ -228,7 +236,10 @@ export const AdminShuttles = () => {
 
     let nextDesc = formData.description;
     if (!formData.description && origin && dest) {
-      nextDesc = `Transporte compartido cómodo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`;
+      nextDesc =
+        formData.trip_type === 'private'
+          ? `Transporte privado exclusivo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`
+          : `Transporte compartido cómodo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`;
     }
 
     setFormData(prev => ({
@@ -245,7 +256,9 @@ export const AdminShuttles = () => {
     const dest = cities.find(c => c.id === formData.destination_city_id);
     const suggestedName = origin && dest ? `${origin.name} a ${dest.name}` : formData.name;
     const suggestedDesc = origin && dest 
-      ? `Transporte compartido cómodo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`
+      ? (formData.trip_type === 'private'
+          ? `Transporte privado exclusivo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`
+          : `Transporte compartido cómodo y seguro de ${origin.name} a ${dest.name}. Servicio puerta a puerta entre hostales y hoteles con aire acondicionado.`)
       : formData.description;
 
     let nextServiceType = formData.service_type;
@@ -401,6 +414,7 @@ export const AdminShuttles = () => {
         availability: autoAvailability,
         availability_days: JSON.stringify(formData.availability_days),
         service_type: formData.service_type as 'local' | 'international',
+        trip_type: formData.trip_type as 'shared' | 'private',
         description: formData.description,
         included: formData.included,
         to_bring: formData.to_bring,
@@ -449,7 +463,8 @@ export const AdminShuttles = () => {
   const filteredShuttles = shuttles.filter((shuttle) => {
     const matchesSearch = shuttle.name.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesType = !typeFilter || shuttle.service_type === typeFilter;
-    return matchesSearch && matchesType;
+    const matchesTripType = !tripTypeFilter || (shuttle.trip_type || 'shared') === tripTypeFilter;
+    return matchesSearch && matchesType && matchesTripType;
   });
 
   const cityOptions = cities.map(c => ({ value: c.id, label: c.name }));
@@ -528,6 +543,16 @@ export const AdminShuttles = () => {
               onChange={(e) => setTypeFilter(e.target.value)}
               className="w-full sm:w-48"
             />
+            <Select
+              options={[
+                { value: '', label: 'Todas las modalidades' },
+                { value: 'shared', label: 'Compartido' },
+                { value: 'private', label: 'Privado' },
+              ]}
+              value={tripTypeFilter}
+              onChange={(e) => setTripTypeFilter(e.target.value)}
+              className="w-full sm:w-48"
+            />
           </div>
         </CardHeader>
         <CardContent>
@@ -576,9 +601,22 @@ export const AdminShuttles = () => {
                       </div>
                     </td>
                     <td className="py-3 px-4">
-                      <Badge variant={shuttle.service_type === 'international' ? 'warning' : 'success'}>
-                        {shuttle.service_type === 'international' ? 'Internacional' : 'Local'}
-                      </Badge>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Badge variant={shuttle.service_type === 'international' ? 'warning' : 'success'}>
+                          {shuttle.service_type === 'international' ? 'Internacional' : 'Local'}
+                        </Badge>
+                        {shuttle.trip_type === 'private' ? (
+                          <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                            <Crown className="w-3 h-3" />
+                            Privado
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium bg-sky-100 text-sky-800 border border-sky-200">
+                            <Users className="w-3 h-3" />
+                            Compartido
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="py-3 px-4 text-slate-900">${shuttle.price}</td>
                     <td className="py-3 px-4 text-slate-600">{shuttle.duration_hours}h</td>
@@ -686,6 +724,17 @@ export const AdminShuttles = () => {
                       <Badge variant={shuttle.service_type === 'international' ? 'warning' : 'success'}>
                         {shuttle.service_type === 'international' ? 'Intl.' : 'Local'}
                       </Badge>
+                      {shuttle.trip_type === 'private' ? (
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold bg-indigo-100 text-indigo-800 border border-indigo-200">
+                          <Crown className="w-3 h-3" />
+                          Privado
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-medium bg-sky-100 text-sky-800 border border-sky-200">
+                          <Users className="w-3 h-3" />
+                          Compartido
+                        </span>
+                      )}
                     </div>
                   </div>
                   <div className="flex items-center justify-between pt-1 border-t border-slate-100">
@@ -988,6 +1037,70 @@ export const AdminShuttles = () => {
                   value={formData.service_type}
                   onChange={(e) => setFormData({ ...formData, service_type: e.target.value as any })}
                 />
+              </div>
+
+              {/* Trip Modality Selector: Shared vs Private */}
+              <div>
+                <label className="block text-sm font-medium text-slate-700 mb-2">
+                  Modalidad del Viaje
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, trip_type: 'shared' })}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      formData.trip_type === 'shared'
+                        ? 'border-sky-500 bg-sky-50/90 ring-2 ring-sky-200 shadow-xs'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div
+                      className={`p-2 rounded-lg flex-shrink-0 ${
+                        formData.trip_type === 'shared'
+                          ? 'bg-sky-600 text-white'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      <Users className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="block text-sm font-semibold text-slate-900">
+                        Viaje Compartido
+                      </span>
+                      <span className="block text-xs text-slate-500 mt-0.5">
+                        Asientos compartidos con otros viajeros en horario regular.
+                      </span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setFormData({ ...formData, trip_type: 'private' })}
+                    className={`flex items-start gap-3 p-3.5 rounded-xl border text-left transition-all cursor-pointer ${
+                      formData.trip_type === 'private'
+                        ? 'border-indigo-500 bg-indigo-50/90 ring-2 ring-indigo-200 shadow-xs'
+                        : 'border-slate-200 bg-white hover:bg-slate-50'
+                    }`}
+                  >
+                    <div
+                      className={`p-2 rounded-lg flex-shrink-0 ${
+                        formData.trip_type === 'private'
+                          ? 'bg-indigo-600 text-white'
+                          : 'bg-slate-100 text-slate-500'
+                      }`}
+                    >
+                      <Crown className="w-4 h-4" />
+                    </div>
+                    <div>
+                      <span className="block text-sm font-semibold text-slate-900">
+                        Viaje Privado
+                      </span>
+                      <span className="block text-xs text-slate-500 mt-0.5">
+                        Vehículo exclusivo únicamente para el pasajero o su grupo.
+                      </span>
+                    </div>
+                  </button>
+                </div>
               </div>
 
               <Input

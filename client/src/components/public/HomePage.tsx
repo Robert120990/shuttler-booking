@@ -12,6 +12,7 @@ import { SITE_URL } from '../seo/schema';
 import { useLanguageStore, localizeText, localizePath } from '../../i18n';
 import { useContactStore } from '../../stores/contactStore';
 import { translateRouteName, translateCountryName, translateCountryDescription, translateCityDescription, isCountryUnavailable } from '../../utils/shuttleTranslator';
+import { TripTypeBadge } from './TripTypeBadge';
 import type { Country, Shuttle, City } from '../../types';
 
 export const HomePage = () => {
@@ -772,6 +773,9 @@ export const HomePage = () => {
                           }
                         }}
                       />
+                      <div className="absolute top-3 left-3 z-10">
+                        <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="overlay" />
+                      </div>
                       <div className="absolute top-3 right-3">
                         <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full shadow-sm backdrop-blur-xs ${
                           shuttle.service_type === 'international'

@@ -22,6 +22,8 @@ jobs:
           passphrase: ${{ secrets.VPS_SSH_PASSPHRASE }}
           port: ${{ secrets.VPS_PORT || 22 }}
           script: |
-            cd ${{ secrets.VPS_PROJECT_PATH || '~/shuttler-booking' }}
+            cd ${{ secrets.VPS_PROJECT_PATH || '/home/orellana/proyectos/shuttler-booking' }}
+            git fetch origin main
+            git reset --hard origin/main
             chmod +x scripts/*.sh
             ./scripts/deploy.sh

@@ -4,6 +4,7 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
+      network: host
       args:
         VITE_SERVER_URL: ${VITE_SERVER_URL:-}
         VITE_SITE_URL: ${PUBLIC_URL:-https://trailexplorersv.com}

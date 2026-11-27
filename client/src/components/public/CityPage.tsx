@@ -167,7 +167,11 @@ export const CityPage = () => {
     );
   }
 
-  const rawCountryName = (city as any).country?.name || (city as any).country || '';
+  const rawCountryName =
+    city.country_name ||
+    city.country?.name ||
+    (typeof (city as any).country === 'string' ? (city as any).country : '') ||
+    '';
   const localizedCountryName = translateCountryName(rawCountryName, language);
   const localizedCityDesc = translateCityDescription(city.description, language);
   const allCityShuttles = [...departureShuttles, ...arrivalShuttles];
@@ -203,13 +207,19 @@ export const CityPage = () => {
             '@type': 'BreadcrumbList',
             itemListElement: [
               { '@type': 'ListItem', position: 1, name: t('nav.home'), item: `${SITE_URL}${localizePath('/', language)}` },
-              {
-                '@type': 'ListItem',
-                position: 2,
-                name: localizedCountryName,
-                item: `${SITE_URL}${localizePath(`/countries/${(city as any).country_slug || ''}`, language)}`,
-              },
-              { '@type': 'ListItem', position: 3, name: city.name, item: `${SITE_URL}${localizePath(`/cities/${city.slug}`, language)}` },
+              ...(city.country_slug && localizedCountryName
+                ? [
+                    {
+                      '@type': 'ListItem',
+                      position: 2,
+                      name: localizedCountryName,
+                      item: `${SITE_URL}${localizePath(`/countries/${city.country_slug}`, language)}`,
+                    },
+                    { '@type': 'ListItem', position: 3, name: city.name, item: `${SITE_URL}${localizePath(`/cities/${city.slug}`, language)}` },
+                  ]
+                : [
+                    { '@type': 'ListItem', position: 2, name: city.name, item: `${SITE_URL}${localizePath(`/cities/${city.slug}`, language)}` },
+                  ]),
             ],
           },
         ]}
@@ -236,7 +246,7 @@ export const CityPage = () => {
               <span>{t('nav.home')}</span>
             </Link>
             <span>/</span>
-            {(city as any).country_slug ? (
+            {(city as any).country_slug && localizedCountryName ? (
               <>
                 <Link to={localizePath(`/countries/${(city as any).country_slug}`, language)} className="hover:text-emerald-600">
                   {localizedCountryName}

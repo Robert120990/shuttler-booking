@@ -473,7 +473,7 @@ export const ShuttlePage = () => {
               <span>{t('nav.home')}</span>
             </Link>
             <span>/</span>
-            {(shuttle as any).origin_slug ? (
+            {(shuttle as any).origin_slug && originName ? (
               <>
                 <Link to={localizePath(`/cities/${(shuttle as any).origin_slug}`, language)} className="hover:text-emerald-600">
                   {originName}

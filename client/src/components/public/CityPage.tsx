@@ -53,20 +53,18 @@ const ShuttleCard = ({ shuttle }: ShuttleCardProps) => {
               }
             }}
           />
-          <div className="absolute top-3 left-3 z-10">
-            <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="overlay" />
-          </div>
-          <div className="absolute top-3 right-3">
-            <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full shadow-sm backdrop-blur-xs ${
+          <div className="absolute top-2.5 left-2.5 right-2.5 z-10 flex flex-wrap items-start justify-between gap-1.5 pointer-events-none">
+            <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="overlay" compact />
+            <span className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full shadow-sm backdrop-blur-xs whitespace-nowrap ${
               shuttle.service_type === 'international'
                 ? 'bg-amber-100/90 text-amber-900 border border-amber-200' 
                 : 'bg-emerald-100/90 text-emerald-900 border border-emerald-200'
             }`}>
-              <span className="relative flex h-2 w-2 mr-1.5">
+              <span className="relative flex h-1.5 w-1.5 mr-1.5">
                 <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
                   shuttle.service_type === 'international' ? 'bg-amber-400' : 'bg-emerald-400'
                 }`} />
-                <span className={`relative inline-flex rounded-full h-2 w-2 ${
+                <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
                   shuttle.service_type === 'international' ? 'bg-amber-500' : 'bg-emerald-500'
                 }`} />
               </span>

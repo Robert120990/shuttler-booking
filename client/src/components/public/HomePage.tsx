@@ -22,6 +22,14 @@ import {
 } from './TripTypeBadge';
 import type { Country, Shuttle, City } from '../../types';
 
+function normalizeSearchText(value?: string | null): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
 export const HomePage = () => {
   const { t } = useTranslation();
   const { language } = useLanguageStore();
@@ -57,7 +65,7 @@ export const HomePage = () => {
 
   const [countries, setCountries] = useState<Country[]>([]);
   const [cities, setCities] = useState<City[]>([]);
-  const [featuredShuttles, setFeaturedShuttles] = useState<Shuttle[]>([]);
+  const [allShuttles, setAllShuttles] = useState<Shuttle[]>([]);
   const [loading, setLoading] = useState(true);
   const [isPaused, setIsPaused] = useState(false);
   const carouselRef = useRef<HTMLDivElement>(null);
@@ -96,80 +104,142 @@ export const HomePage = () => {
       .sort((a, b) => (a.name || '').localeCompare(b.name || ''));
   }, [cities, countries]);
 
-  // Only display featured shuttles that are active and whose cities/countries are available
-  const availableFeaturedShuttles = useMemo(() => {
-    return featuredShuttles.filter((shuttle) => {
-      if (shuttle.is_available === 0 || shuttle.is_available === false || (shuttle as any).is_available === '0') {
-        return false;
-      }
-      const originCity = cities.find((c) => c.id === shuttle.origin_city_id || c.slug === shuttle.origin_slug);
-      const destCity = cities.find((c) => c.id === shuttle.destination_city_id || c.slug === shuttle.destination_slug);
+  // Only display shuttles that are active and whose cities/countries are available
+  const availableShuttles = useMemo(() => {
+    return allShuttles
+      .filter((shuttle) => {
+        if (shuttle.is_available === 0 || shuttle.is_available === false || (shuttle as any).is_available === '0') {
+          return false;
+        }
+        const originCity = cities.find((c) => c.id === shuttle.origin_city_id || c.slug === shuttle.origin_slug);
+        const destCity = cities.find((c) => c.id === shuttle.destination_city_id || c.slug === shuttle.destination_slug);
 
-      if (originCity && (originCity.is_available === 0 || originCity.is_available === false || (originCity as any).is_available === '0')) {
-        return false;
-      }
-      if (destCity && (destCity.is_available === 0 || destCity.is_available === false || (destCity as any).is_available === '0')) {
-        return false;
-      }
+        if (originCity && (originCity.is_available === 0 || originCity.is_available === false || (originCity as any).is_available === '0')) {
+          return false;
+        }
+        if (destCity && (destCity.is_available === 0 || destCity.is_available === false || (destCity as any).is_available === '0')) {
+          return false;
+        }
 
-      const origCountry = countries.find(
-        (c) =>
-          (originCity && (c.id === originCity.country_id || c.slug === originCity.country_slug)) ||
-          (c.slug && shuttle.slug && shuttle.slug.startsWith(c.slug))
-      );
-      const destCountry = countries.find(
-        (c) =>
-          (destCity && (c.id === destCity.country_id || c.slug === destCity.country_slug)) ||
-          (c.slug && shuttle.slug && shuttle.slug.includes(`to-${c.slug}`))
-      );
+        const origCountry = countries.find(
+          (c) =>
+            (originCity && (c.id === originCity.country_id || c.slug === originCity.country_slug)) ||
+            (c.slug && shuttle.slug && shuttle.slug.startsWith(c.slug))
+        );
+        const destCountry = countries.find(
+          (c) =>
+            (destCity && (c.id === destCity.country_id || c.slug === destCity.country_slug)) ||
+            (c.slug && shuttle.slug && shuttle.slug.includes(`to-${c.slug}`))
+        );
 
-      if (origCountry && isCountryUnavailable(origCountry.description, origCountry.is_available, origCountry.name)) {
-        return false;
-      }
-      if (destCountry && isCountryUnavailable(destCountry.description, destCountry.is_available, destCountry.name)) {
-        return false;
-      }
-      return true;
-    });
-  }, [featuredShuttles, cities, countries]);
+        if (origCountry && isCountryUnavailable(origCountry.description, origCountry.is_available, origCountry.name)) {
+          return false;
+        }
+        if (destCountry && isCountryUnavailable(destCountry.description, destCountry.is_available, destCountry.name)) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        const ratingDiff = (Number(b.rating) || 5) - (Number(a.rating) || 5);
+        if (ratingDiff !== 0) return ratingDiff;
+        return (Number(b.review_count) || 0) - (Number(a.review_count) || 0);
+      });
+  }, [allShuttles, cities, countries]);
 
-  // Filter shuttles based on search criteria or URL ?q= parameter
+  const hasActiveSearch = Boolean(searchOrigin || searchDestination || queryParam || searchDate);
+
+  // Filter across ALL active shuttles based on origin, destination, ?q=, and optional date
   const searchMatchedShuttles = useMemo(() => {
-    if (!searchOrigin && !searchDestination && !queryParam) {
-      return availableFeaturedShuttles;
+    if (!hasActiveSearch) {
+      return availableShuttles;
     }
-    const qLower = queryParam.toLowerCase();
-    return availableFeaturedShuttles.filter((s) => {
-      const orig = searchOrigin.toLowerCase();
-      const dest = searchDestination.toLowerCase();
-      const matchOrigin = !searchOrigin ||
-        (s.origin_name && s.origin_name.toLowerCase().includes(orig)) ||
-        (s.origin_slug && s.origin_slug.toLowerCase().includes(orig)) ||
-        s.name.toLowerCase().includes(orig);
-      const matchDest = !searchDestination ||
-        (s.destination_name && s.destination_name.toLowerCase().includes(dest)) ||
-        (s.destination_slug && s.destination_slug.toLowerCase().includes(dest)) ||
-        s.name.toLowerCase().includes(dest);
-      const matchQuery = !qLower ||
-        s.name.toLowerCase().includes(qLower) ||
-        (s.origin_name && s.origin_name.toLowerCase().includes(qLower)) ||
-        (s.destination_name && s.destination_name.toLowerCase().includes(qLower)) ||
-        (s.origin_slug && s.origin_slug.toLowerCase().includes(qLower)) ||
-        (s.destination_slug && s.destination_slug.toLowerCase().includes(qLower)) ||
-        (s.description && s.description.toLowerCase().includes(qLower));
-      return matchOrigin && matchDest && matchQuery;
+
+    const orig = normalizeSearchText(searchOrigin);
+    const dest = normalizeSearchText(searchDestination);
+    const qNorm = normalizeSearchText(queryParam);
+
+    let selectedDay: number | null = null;
+    if (searchDate) {
+      const parsedDate = new Date(`${searchDate}T12:00:00`);
+      if (!Number.isNaN(parsedDate.getTime())) {
+        selectedDay = parsedDate.getDay();
+      }
+    }
+
+    return availableShuttles.filter((s) => {
+      const hasOriginMeta = Boolean(s.origin_name || s.origin_slug);
+      const matchOrigin =
+        !orig ||
+        (hasOriginMeta
+          ? normalizeSearchText(s.origin_name).includes(orig) ||
+            normalizeSearchText(s.origin_slug).includes(orig)
+          : normalizeSearchText(s.name).includes(orig));
+
+      const hasDestMeta = Boolean(s.destination_name || s.destination_slug);
+      const matchDest =
+        !dest ||
+        (hasDestMeta
+          ? normalizeSearchText(s.destination_name).includes(dest) ||
+            normalizeSearchText(s.destination_slug).includes(dest)
+          : normalizeSearchText(s.name).includes(dest));
+
+      const matchQuery =
+        !qNorm ||
+        normalizeSearchText(s.name).includes(qNorm) ||
+        normalizeSearchText(s.origin_name).includes(qNorm) ||
+        normalizeSearchText(s.destination_name).includes(qNorm) ||
+        normalizeSearchText(s.origin_slug).includes(qNorm) ||
+        normalizeSearchText(s.destination_slug).includes(qNorm) ||
+        normalizeSearchText(s.description).includes(qNorm);
+
+      let matchDate = true;
+      if (selectedDay !== null) {
+        let days = [0, 1, 2, 3, 4, 5, 6];
+        try {
+          if (typeof s.availability_days === 'string') {
+            days = JSON.parse(s.availability_days);
+          } else if (Array.isArray(s.availability_days)) {
+            days = s.availability_days;
+          }
+        } catch {
+          days = [0, 1, 2, 3, 4, 5, 6];
+        }
+        if (Array.isArray(days) && days.length > 0) {
+          matchDate = days.includes(selectedDay);
+        }
+      }
+
+      return matchOrigin && matchDest && matchQuery && matchDate;
     });
-  }, [availableFeaturedShuttles, searchOrigin, searchDestination, queryParam]);
+  }, [availableShuttles, hasActiveSearch, searchOrigin, searchDestination, queryParam, searchDate]);
 
   const tripTypeCounts = useMemo(
     () => countByTripType(searchMatchedShuttles),
     [searchMatchedShuttles]
   );
 
-  const displayedShuttles = useMemo(
-    () => searchMatchedShuttles.filter((s) => matchesTripTypeFilter(s.trip_type, tripTypeFilter)),
-    [searchMatchedShuttles, tripTypeFilter]
-  );
+  const displayedShuttles = useMemo(() => {
+    const filtered = searchMatchedShuttles.filter((s) =>
+      matchesTripTypeFilter(s.trip_type, tripTypeFilter)
+    );
+    // Keep default unfiltered homepage view to top 12; show all matches when searching or filtering modality
+    if (!hasActiveSearch && tripTypeFilter === 'all') {
+      return filtered.slice(0, 12);
+    }
+    return filtered;
+  }, [searchMatchedShuttles, tripTypeFilter, hasActiveSearch]);
+
+  const resolveCityOptionValue = (label: string): string => {
+    const norm = normalizeSearchText(label);
+    if (!norm) return label;
+    const exactMatch = availableCities.find((c) => normalizeSearchText(c.name) === norm);
+    if (exactMatch) return exactMatch.name;
+    const partialMatch = availableCities.find(
+      (c) => normalizeSearchText(c.name).includes(norm) || norm.includes(normalizeSearchText(c.name))
+    );
+    return partialMatch ? partialMatch.name : label;
+  };
 
   useEffect(() => {
     if (!loading && queryParam) {
@@ -193,11 +263,11 @@ export const HomePage = () => {
       try {
         const [countriesRes, shuttlesRes, citiesRes] = await Promise.all([
           countriesApi.getAll(),
-          shuttlesApi.getFeatured(),
+          shuttlesApi.getAll(),
           citiesApi.getAll(),
         ]);
         setCountries(countriesRes.data);
-        setFeaturedShuttles(shuttlesRes.data);
+        setAllShuttles(shuttlesRes.data || []);
         setCities(citiesRes.data || []);
       } catch (error) {
         console.error('Error fetching data:', error);
@@ -433,12 +503,16 @@ export const HomePage = () => {
                 </select>
               </div>
 
-              {/* Fecha */}
+              {/* Fecha (opcional) */}
               <div className="lg:col-span-2">
                 <label className="block text-xs font-bold uppercase tracking-wider text-white drop-shadow-[0_1px_3px_rgba(0,0,0,0.9)] mb-1.5">
                   <span className="flex items-center gap-1.5">
                     <Calendar className="w-3.5 h-3.5 text-emerald-400 drop-shadow-sm" />
-                    {localizeText(language, { es: 'Fecha', en: 'Date', fr: 'Date' })}
+                    {localizeText(language, {
+                      es: 'Fecha (opcional)',
+                      en: 'Date (optional)',
+                      fr: 'Date (optionnel)',
+                    })}
                   </span>
                 </label>
                 <input
@@ -478,8 +552,9 @@ export const HomePage = () => {
                       key={`${route.from}-${route.to}-${i}`}
                       type="button"
                       onClick={() => {
-                        setSearchOrigin(route.from);
-                        setSearchDestination(route.to);
+                        setSearchOrigin(resolveCityOptionValue(route.from));
+                        setSearchDestination(resolveCityOptionValue(route.to));
+                        setTripTypeFilter('all');
                         handleSearchSubmit();
                       }}
                       className="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/35 text-white hover:text-emerald-300 transition-all font-medium border border-white/30 shadow-xs cursor-pointer backdrop-blur-md"
@@ -734,7 +809,15 @@ export const HomePage = () => {
       <section id="rutas" className="py-16 bg-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center mb-12">
-            <h2 className="text-3xl font-bold text-slate-900">{t('home.topRoutes')}</h2>
+            <h2 className="text-3xl font-bold text-slate-900">
+              {hasActiveSearch
+                ? localizeText(language, {
+                    es: `Resultados de tu Búsqueda (${displayedShuttles.length})`,
+                    en: `Search Results (${displayedShuttles.length})`,
+                    fr: `Résultats de recherche (${displayedShuttles.length})`,
+                  })
+                : t('home.topRoutes')}
+            </h2>
             <p className="mt-2 text-slate-600">{t('home.topRoutesSubtitle')}</p>
             <TripTypeFilter
               value={tripTypeFilter}
@@ -743,7 +826,7 @@ export const HomePage = () => {
               counts={tripTypeCounts}
               className="justify-center mt-5"
             />
-            {(searchOrigin || searchDestination || queryParam) && (
+            {hasActiveSearch && (
               <div className="mt-4 inline-flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200 px-3.5 py-1.5 rounded-full border border-emerald-200 dark:border-emerald-800 text-xs">
                 <span>
                   {localizeText(language, {
@@ -756,12 +839,15 @@ export const HomePage = () => {
                   {searchOrigin && <strong>{searchOrigin}</strong>}
                   {searchOrigin && searchDestination && ' ➔ '}
                   {searchDestination && <strong>{searchDestination}</strong>}
+                  {searchDate && (searchOrigin || searchDestination || queryParam) && ' • '}
+                  {searchDate && <strong>{searchDate}</strong>}
                 </span>
                 <button
                   type="button"
                   onClick={() => {
                     setSearchOrigin('');
                     setSearchDestination('');
+                    setSearchDate('');
                     setTripTypeFilter('all');
                     if (queryParam) setSearchParams({});
                   }}
@@ -799,20 +885,18 @@ export const HomePage = () => {
                           }
                         }}
                       />
-                      <div className="absolute top-3 left-3 z-10">
-                        <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="overlay" />
-                      </div>
-                      <div className="absolute top-3 right-3">
-                        <span className={`inline-flex items-center px-2.5 py-1 text-xs font-semibold rounded-full shadow-sm backdrop-blur-xs ${
+                      <div className="absolute top-2.5 left-2.5 right-2.5 z-10 flex flex-wrap items-start justify-between gap-1.5 pointer-events-none">
+                        <TripTypeBadge tripType={shuttle.trip_type} language={language} variant="overlay" compact />
+                        <span className={`inline-flex items-center px-2 py-0.5 text-[11px] font-semibold rounded-full shadow-sm backdrop-blur-xs whitespace-nowrap ${
                           shuttle.service_type === 'international'
                             ? 'bg-amber-100/90 text-amber-900 border border-amber-200' 
                             : 'bg-emerald-100/90 text-emerald-900 border border-emerald-200'
                         }`}>
-                          <span className="relative flex h-2 w-2 mr-1.5">
+                          <span className="relative flex h-1.5 w-1.5 mr-1.5">
                             <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
                               shuttle.service_type === 'international' ? 'bg-amber-400' : 'bg-emerald-400'
                             }`} />
-                            <span className={`relative inline-flex rounded-full h-2 w-2 ${
+                            <span className={`relative inline-flex rounded-full h-1.5 w-1.5 ${
                               shuttle.service_type === 'international' ? 'bg-amber-500' : 'bg-emerald-500'
                             }`} />
                           </span>
@@ -899,6 +983,7 @@ export const HomePage = () => {
                   onClick={() => {
                     setSearchOrigin('');
                     setSearchDestination('');
+                    setSearchDate('');
                     setTripTypeFilter('all');
                     if (queryParam) setSearchParams({});
                   }}

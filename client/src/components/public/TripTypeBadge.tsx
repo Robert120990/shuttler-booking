@@ -137,6 +137,7 @@ interface TripTypeBadgeProps {
   tripType?: string | null;
   language: string;
   variant?: 'overlay' | 'inline' | 'solid';
+  compact?: boolean;
   className?: string;
 }
 
@@ -144,6 +145,7 @@ export const TripTypeBadge = ({
   tripType,
   language,
   variant = 'inline',
+  compact = false,
   className,
 }: TripTypeBadgeProps) => {
   const copy = getTripTypeCopy(tripType, language);
@@ -161,12 +163,13 @@ export const TripTypeBadge = ({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold rounded-full',
+        'inline-flex items-center font-semibold rounded-full whitespace-nowrap',
+        compact ? 'gap-1 px-2 py-0.5 text-[11px]' : 'gap-1.5 px-2.5 py-1 text-xs',
         variantClasses,
         className
       )}
     >
-      <Icon className="w-3.5 h-3.5 flex-shrink-0" />
+      <Icon className={cn('flex-shrink-0', compact ? 'w-3 h-3' : 'w-3.5 h-3.5')} />
       <span>{copy.badgeLabel}</span>
     </span>
   );

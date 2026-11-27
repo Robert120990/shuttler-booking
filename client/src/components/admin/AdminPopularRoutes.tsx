@@ -27,6 +27,17 @@ import type { City, Shuttle, PopularRoute } from '../../types';
 const MAX_POPULAR_ROUTES = 12;
 
 /**
+ * Normalize text by removing diacritics and lowercasing for accent-insensitive search matching.
+ */
+function normalizeText(value?: string | null): string {
+  return String(value || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim();
+}
+
+/**
  * Safely parse stored popular_routes JSON value without discarding an explicit empty array.
  */
 function parseStoredRoutes(rawValue: unknown): PopularRoute[] {
@@ -116,19 +127,19 @@ export const AdminPopularRoutes = () => {
   // Precompute shuttle match counts per configured route using the same filter rule as HomePage
   const routeMatchCounts = useMemo(() => {
     return routes.map((route) => {
-      const orig = route.from.trim().toLowerCase();
-      const dest = route.to.trim().toLowerCase();
+      const orig = normalizeText(route.from);
+      const dest = normalizeText(route.to);
       if (!orig || !dest) return 0;
 
       return activeShuttles.filter((s) => {
-        const matchOrigin =
-          (s.origin_name && s.origin_name.toLowerCase().includes(orig)) ||
-          (s.origin_slug && s.origin_slug.toLowerCase().includes(orig)) ||
-          s.name.toLowerCase().includes(orig);
-        const matchDest =
-          (s.destination_name && s.destination_name.toLowerCase().includes(dest)) ||
-          (s.destination_slug && s.destination_slug.toLowerCase().includes(dest)) ||
-          s.name.toLowerCase().includes(dest);
+        const hasOriginMeta = Boolean(s.origin_name || s.origin_slug);
+        const matchOrigin = hasOriginMeta
+          ? normalizeText(s.origin_name).includes(orig) || normalizeText(s.origin_slug).includes(orig)
+          : normalizeText(s.name).includes(orig);
+        const hasDestMeta = Boolean(s.destination_name || s.destination_slug);
+        const matchDest = hasDestMeta
+          ? normalizeText(s.destination_name).includes(dest) || normalizeText(s.destination_slug).includes(dest)
+          : normalizeText(s.name).includes(dest);
         return Boolean(matchOrigin && matchDest);
       }).length;
     });

@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { LayoutDashboard, Globe, MapPin, Bus, Building2, Calendar, Users, HelpCircle, PhoneCall, Settings, LogOut, Menu, X, Star, ClipboardList } from 'lucide-react';
+import { LayoutDashboard, Globe, MapPin, Bus, Building2, Calendar, Users, HelpCircle, PhoneCall, Settings, LogOut, Menu, X, Star, ClipboardList, Route } from 'lucide-react';
 import { useAuthStore } from '../../stores/authStore';
 import { cn } from '../../lib/utils';
 
@@ -9,6 +9,7 @@ const NAV_ITEMS = [
   { icon: MapPin, label: 'Ciudades', href: '/admin/cities' },
   { icon: Building2, label: 'Hostales / Hoteles', href: '/admin/hostels' },
   { icon: Bus, label: 'Shuttles', href: '/admin/shuttles' },
+  { icon: Route, label: 'Rutas Populares', href: '/admin/popular-routes' },
   { icon: Calendar, label: 'Reservas', href: '/admin/bookings' },
   { icon: ClipboardList, label: 'Manifiesto de Despacho', href: '/admin/manifest' },
   { icon: Star, label: 'Reseñas', href: '/admin/reviews' },

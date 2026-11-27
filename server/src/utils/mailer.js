@@ -3,6 +3,16 @@ import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
 
 /**
+ * Default popular routes displayed on the public homepage search bar
+ */
+export const DEFAULT_POPULAR_ROUTES = [
+  { from: 'San Salvador', to: 'Antigua' },
+  { from: 'El Tunco', to: 'Copán Ruinas' },
+  { from: 'Granada', to: 'León' },
+  { from: 'Santa Ana', to: 'Lago Atitlán' },
+];
+
+/**
  * Default fallback SMTP, notification and contact settings
  */
 export const DEFAULT_SETTINGS = {
@@ -27,6 +37,8 @@ export const DEFAULT_SETTINGS = {
   social_facebook: 'https://www.facebook.com/share/19HEU96gE6/',
   social_instagram: 'https://instagram.com/trailexplorersv',
   social_tiktok: 'https://tiktok.com/trail_explorersv',
+  // Homepage Popular Routes
+  popular_routes: JSON.stringify(DEFAULT_POPULAR_ROUTES),
   // Payment Gateways defaults
   paypal_enabled: 'false',
   paypal_client_id: '',

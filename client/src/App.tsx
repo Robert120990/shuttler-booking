@@ -25,6 +25,7 @@ const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard').th
 const AdminCountries = lazy(() => import('./components/admin/AdminCountries').then((m) => ({ default: m.AdminCountries })));
 const AdminCities = lazy(() => import('./components/admin/AdminCities').then((m) => ({ default: m.AdminCities })));
 const AdminShuttles = lazy(() => import('./components/admin/AdminShuttles').then((m) => ({ default: m.AdminShuttles })));
+const AdminPopularRoutes = lazy(() => import('./components/admin/AdminPopularRoutes').then((m) => ({ default: m.AdminPopularRoutes })));
 const AdminBookings = lazy(() => import('./components/admin/AdminBookings').then((m) => ({ default: m.AdminBookings })));
 const AdminFAQs = lazy(() => import('./components/admin/AdminFAQs').then((m) => ({ default: m.AdminFAQs })));
 const AdminUsers = lazy(() => import('./components/admin/AdminUsers').then((m) => ({ default: m.AdminUsers })));
@@ -101,6 +102,7 @@ function App() {
               <Route path="cities" element={<AdminCities />} />
               <Route path="hostels" element={<AdminHostels />} />
               <Route path="shuttles" element={<AdminShuttles />} />
+              <Route path="popular-routes" element={<AdminPopularRoutes />} />
               <Route path="bookings" element={<AdminBookings />} />
               <Route path="manifest" element={<AdminManifest />} />
               <Route path="reviews" element={<AdminReviews />} />

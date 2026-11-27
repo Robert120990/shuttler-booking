@@ -17,7 +17,7 @@ import type { Country, Shuttle, City } from '../../types';
 export const HomePage = () => {
   const { t } = useTranslation();
   const { language } = useLanguageStore();
-  const { contact_whatsapp, contact_phone } = useContactStore();
+  const { contact_whatsapp, contact_phone, popular_routes } = useContactStore();
 
   const [searchOrigin, setSearchOrigin] = useState('');
   const [searchDestination, setSearchDestination] = useState('');
@@ -445,34 +445,31 @@ export const HomePage = () => {
 
             {/* Quick routes tags & Direct WhatsApp consultation */}
             <div className="mt-4 pt-3.5 border-t border-white/25 flex flex-wrap items-center justify-between gap-3 text-xs">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-semibold text-white drop-shadow-sm">
-                  {localizeText(language, {
-                    es: 'Rutas Populares:',
-                    en: 'Top Routes:',
-                    fr: 'Itinéraires populaires :',
-                  })}
-                </span>
-                {[
-                  { from: 'San Salvador', to: 'Antigua' },
-                  { from: 'El Tunco', to: 'Copán Ruinas' },
-                  { from: 'Granada', to: 'León' },
-                  { from: 'Santa Ana', to: 'Lago Atitlán' },
-                ].map((route, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => {
-                      setSearchOrigin(route.from);
-                      setSearchDestination(route.to);
-                      handleSearchSubmit();
-                    }}
-                    className="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/35 text-white hover:text-emerald-300 transition-all font-medium border border-white/30 shadow-xs cursor-pointer backdrop-blur-md"
-                  >
-                    {route.from} ⇄ {route.to}
-                  </button>
-                ))}
-              </div>
+              {popular_routes.length > 0 && (
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-white drop-shadow-sm">
+                    {localizeText(language, {
+                      es: 'Rutas Populares:',
+                      en: 'Top Routes:',
+                      fr: 'Itinéraires populaires :',
+                    })}
+                  </span>
+                  {popular_routes.map((route, i) => (
+                    <button
+                      key={`${route.from}-${route.to}-${i}`}
+                      type="button"
+                      onClick={() => {
+                        setSearchOrigin(route.from);
+                        setSearchDestination(route.to);
+                        handleSearchSubmit();
+                      }}
+                      className="px-2.5 py-1 rounded-lg bg-white/20 hover:bg-white/35 text-white hover:text-emerald-300 transition-all font-medium border border-white/30 shadow-xs cursor-pointer backdrop-blur-md"
+                    >
+                      {route.from} ⇄ {route.to}
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* WhatsApp direct link */}
               <a
@@ -485,7 +482,7 @@ export const HomePage = () => {
                 )}`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 drop-shadow-sm hover:underline font-bold transition-colors"
+                className="inline-flex items-center gap-1.5 text-emerald-300 hover:text-emerald-200 drop-shadow-sm hover:underline font-bold transition-colors ml-auto"
               >
                 <MessageCircle className="w-3.5 h-3.5" />
                 <span>

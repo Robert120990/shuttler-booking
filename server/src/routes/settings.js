@@ -1,12 +1,56 @@
 import express from 'express';
 import { prepare } from '../db.js';
 import { v4 as uuidv4 } from 'uuid';
-import { getSettings, sendTestEmail, DEFAULT_SETTINGS } from '../utils/mailer.js';
+import { getSettings, sendTestEmail, DEFAULT_SETTINGS, DEFAULT_POPULAR_ROUTES } from '../utils/mailer.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { testMailLimiter } from '../middleware/rateLimiter.js';
 import { isValidEmail } from '../middleware/sanitizer.js';
 
 const router = express.Router();
+
+const MAX_POPULAR_ROUTES = 12;
+
+/**
+ * Parse, sanitize, deduplicate, and cap popular route entries.
+ * Returns null if input is invalid and fallbackToDefault is false.
+ */
+export function parsePopularRoutes(raw, fallbackToDefault = true) {
+  let parsed = raw;
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return fallbackToDefault ? [...DEFAULT_POPULAR_ROUTES] : null;
+    }
+    try {
+      parsed = JSON.parse(trimmed);
+    } catch {
+      return fallbackToDefault ? [...DEFAULT_POPULAR_ROUTES] : null;
+    }
+  }
+
+  if (!Array.isArray(parsed)) {
+    return fallbackToDefault ? [...DEFAULT_POPULAR_ROUTES] : null;
+  }
+
+  const seen = new Set();
+  const normalized = [];
+
+  for (const item of parsed) {
+    if (!item || typeof item !== 'object') continue;
+    const from = String(item.from ?? '').trim().slice(0, 80);
+    const to = String(item.to ?? '').trim().slice(0, 80);
+    if (!from || !to) continue;
+
+    const dedupeKey = `${from.toLowerCase()}::${to.toLowerCase()}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    normalized.push({ from, to });
+    if (normalized.length >= MAX_POPULAR_ROUTES) break;
+  }
+
+  return normalized;
+}
 
 // GET /api/settings/public - Public contact and branding info (Safe, no secrets)
 router.get('/public', async (req, res) => {
@@ -21,6 +65,7 @@ router.get('/public', async (req, res) => {
       social_facebook: settings.social_facebook || 'https://www.facebook.com/share/19HEU96gE6/',
       social_instagram: settings.social_instagram || 'https://instagram.com/trailexplorersv',
       social_tiktok: settings.social_tiktok || 'https://tiktok.com/trail_explorersv',
+      popular_routes: parsePopularRoutes(settings.popular_routes, true),
       // Payment Gateways public configuration
       paypal_enabled: settings.paypal_enabled === 'true',
       paypal_client_id: settings.paypal_client_id || '',
@@ -71,10 +116,23 @@ router.post('/', requireAdmin, async (req, res) => {
       return res.status(400).json({ error: 'Datos de configuración inválidos.' });
     }
 
+    let validatedPopularRoutes = null;
+    if (Object.prototype.hasOwnProperty.call(settingsData, 'popular_routes')) {
+      validatedPopularRoutes = parsePopularRoutes(settingsData.popular_routes, false);
+      if (validatedPopularRoutes === null) {
+        return res.status(400).json({ error: 'Formato inválido para las rutas populares.' });
+      }
+    }
+
     for (const [key, value] of Object.entries(settingsData)) {
       if (typeof key === 'string' && key.trim()) {
         const cleanKey = key.trim();
-        const strVal = value === undefined || value === null ? '' : String(value).trim();
+        const strVal =
+          cleanKey === 'popular_routes'
+            ? JSON.stringify(validatedPopularRoutes)
+            : value === undefined || value === null
+              ? ''
+              : String(value).trim();
 
         // Do not wipe out existing password or secret credentials with empty string
         if ((cleanKey === 'smtp_pass' || cleanKey === 'smtp_user' || cleanKey === 'paypal_secret_key' || cleanKey === 'wompi_private_key') && !strVal) {

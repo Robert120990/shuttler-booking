@@ -107,6 +107,11 @@ export interface Booking {
 
 export type PaymentMethodType = 'pay_on_arrival' | 'wompi' | 'paypal';
 
+export interface PopularRoute {
+  from: string;
+  to: string;
+}
+
 export interface PublicSettings {
   contact_email?: string;
   contact_phone?: string;
@@ -116,6 +121,7 @@ export interface PublicSettings {
   social_facebook?: string;
   social_instagram?: string;
   social_tiktok?: string;
+  popular_routes?: PopularRoute[];
   paypal_enabled?: boolean;
   paypal_client_id?: string;
   paypal_env?: 'sandbox' | 'live';

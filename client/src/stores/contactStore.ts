@@ -1,5 +1,13 @@
 import { create } from 'zustand';
 import { settingsApi } from '../api/endpoints';
+import type { PopularRoute } from '../types';
+
+export const DEFAULT_POPULAR_ROUTES: PopularRoute[] = [
+  { from: 'San Salvador', to: 'Antigua' },
+  { from: 'El Tunco', to: 'Copán Ruinas' },
+  { from: 'Granada', to: 'León' },
+  { from: 'Santa Ana', to: 'Lago Atitlán' },
+];
 
 export interface ContactInfo {
   contact_email: string;
@@ -10,6 +18,7 @@ export interface ContactInfo {
   social_facebook: string;
   social_instagram: string;
   social_tiktok: string;
+  popular_routes: PopularRoute[];
 }
 
 interface ContactState extends ContactInfo {
@@ -28,6 +37,7 @@ const DEFAULT_CONTACT: ContactInfo = {
   social_facebook: 'https://www.facebook.com/share/19HEU96gE6/',
   social_instagram: 'https://instagram.com/trailexplorersv',
   social_tiktok: 'https://tiktok.com/trail_explorersv',
+  popular_routes: DEFAULT_POPULAR_ROUTES,
 };
 
 export const useContactStore = create<ContactState>((set, get) => ({
@@ -49,6 +59,9 @@ export const useContactStore = create<ContactState>((set, get) => ({
           social_facebook: res.data.social_facebook || '',
           social_instagram: res.data.social_instagram || '',
           social_tiktok: res.data.social_tiktok || '',
+          popular_routes: Array.isArray(res.data.popular_routes)
+            ? res.data.popular_routes
+            : DEFAULT_POPULAR_ROUTES,
           initialized: true,
         });
       }
